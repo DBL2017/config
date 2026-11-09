@@ -10,10 +10,40 @@ local function copy_to_clipboard(text)
     vim.fn.setreg("+", text)
 end
 
+-- 解析当前 buffer 文件的路径表示
+-- path_type:
+-- 0 仅文件名
+-- 1 绝对路径
+-- 2 相对项目根目录
+-- 3 所在目录
+local function resolve_path(path_type)
+    local file_full_name = vim.fn.expand("%:p")
+
+    if path_type == 0 then
+        return vim.fn.fnamemodify(file_full_name, ":t")
+    end
+
+    if path_type == 1 then
+        return file_full_name
+    end
+
+    if path_type == 3 then
+        return vim.fn.fnamemodify(file_full_name, ":h")
+    end
+
+    -- 获取当前文件的合理根目录，据此得到相对路径
+    local root_markers = { ".git" }
+    local root = vim.fs.find(root_markers, { upward = true, path = vim.fn.expand("%:p:h") })[1]
+    local root_dir = root and vim.fs.dirname(root)
+    if root_dir and string.sub(file_full_name, 0, #root_dir) == root_dir then
+        return string.sub(file_full_name, #root_dir + 2)
+    end
+
+    return file_full_name
+end
+
 local function copy_current_filepath()
-    local file_path = vim.api.nvim_buf_get_name(0)
-    local dir_path = vim.fn.fnamemodify(file_path, ":h")
-    -- local dir_name = vim.fn.fnamemodify(dir_path, ":t")
+    local dir_path = resolve_path(3)
     vim.notify("Copied " .. dir_path)
 
     copy_to_clipboard(dir_path)
@@ -120,32 +150,10 @@ local function git_diff_with_commit_sha()
 end
 
 -- 复制内容并附加文件名与行号
--- path_type:
--- 0 仅文件名
--- 1 绝对路径
--- 2 相对路径
+-- path_type 见 resolve_path
 local function copy_with_metadata(path_type)
-    local file_name = vim.fn.expand("%:t")
-    local file_full_name = vim.fn.expand("%:p")
+    local buf_name = resolve_path(path_type)
 
-    local buf_name = file_full_name -- 默认值
-
-    if path_type == 0 then
-        buf_name = file_name
-    elseif path_type == 1 then
-        buf_name = file_full_name
-    else
-        -- 获取当前文件的合理根目录
-        -- 根据根目录获取相对路径
-        local root_markers = { ".git" }
-        local root_dir = vim.fs.dirname(vim.fs.find(root_markers, { upward = true, path = vim.fn.expand("%:p:h") })[1])
-        if root_dir and string.sub(file_full_name, 0, #root_dir) == root_dir then
-            buf_name = string.sub(file_full_name, #root_dir + 2)
-        else
-            buf_name = file_full_name
-        end
-    end
-    --
     local lines = {}
 
     -- 获取选区行号范围
@@ -175,7 +183,7 @@ local function copy_with_metadata(path_type)
     end
     -- 写入系统剪贴板
     local joined = table.concat(lines, "\n")
-    vim.notify("Copied")
+    vim.notify("Copied " .. buf_name)
     copy_to_clipboard(joined)
     -- 如果是可视模式，退出
     if vim.fn.mode() == "v" or vim.fn.mode() == "V" then
@@ -385,7 +393,7 @@ local function incoming_call_chain(max_depth)
 end
 
 local M = {
-    -- 拷贝当前文件路径
+    -- 拷贝当前文件所在目录
     copy_current_filepath = copy_current_filepath,
     -- 复制内容并附加文件名与行号
     copy_with_metadata = copy_with_metadata,
