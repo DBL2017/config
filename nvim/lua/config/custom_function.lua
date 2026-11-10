@@ -212,7 +212,18 @@ end
 local function open_selected_file()
     local filename = get_visual_selection()
     if filename ~= nil and #filename > 0 then
-        vim.cmd("tabnew " .. filename)
+        local stat = (vim.uv or vim.loop).fs_stat(filename)
+        if not stat then
+            vim.notify("File does not exist: " .. filename, vim.log.levels.WARN)
+            return
+        end
+
+        if stat.type ~= "file" then
+            vim.notify("Not a file: " .. filename, vim.log.levels.WARN)
+            return
+        end
+
+        vim.cmd("edit " .. vim.fn.fnameescape(filename))
         vim.notify("Open " .. filename)
     end
 end
