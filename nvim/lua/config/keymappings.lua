@@ -228,13 +228,28 @@ end, {
 
 -- NOTE: Buffer
 -- buffer 快捷键
-vim.keymap.set({ "n" }, "<A-.>", "<cmd>bnext<CR>", { noremap = true, silent = true, desc = "下一个缓冲区" })
-vim.keymap.set({ "n" }, "<A-,>", "<cmd>bprevious<CR>", { noremap = true, silent = true, desc = "上一个缓冲区" })
-vim.keymap.set({ "n" }, "<A-Right>", "<cmd>bnext<CR>", { noremap = true, silent = true, desc = "下一个缓冲区" })
+vim.keymap.set(
+    { "n" },
+    "<A-.>",
+    "<cmd>Tabby next_buf<CR>",
+    { noremap = true, silent = true, desc = "下一个缓冲区" }
+)
+vim.keymap.set(
+    { "n" },
+    "<A-Right>",
+    "<cmd>Tabby next_buf<CR>",
+    { noremap = true, silent = true, desc = "下一个缓冲区" }
+)
+vim.keymap.set(
+    { "n" },
+    "<A-,>",
+    "<cmd>Tabby prev_buf<CR>",
+    { noremap = true, silent = true, desc = "上一个缓冲区" }
+)
 vim.keymap.set(
     { "n" },
     "<A-Left>",
-    "<cmd>bprevious<CR>",
+    "<cmd>Tabby prev_buf<CR>",
     { noremap = true, silent = true, desc = "上一个缓冲区" }
 )
 -- 解决偶发一次删除多个buffer的现象
