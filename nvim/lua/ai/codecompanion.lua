@@ -804,6 +804,7 @@ return -- lazy.nvim
                                 -- 匹配不到只会 warn，会话保持 agent 默认值
                                 session_config_options = {
                                     model = platform.is_office and "GPT-6 Luna" or nil,
+                                    thought_level = "max",
                                 },
                             },
                         })

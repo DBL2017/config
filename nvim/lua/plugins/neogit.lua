@@ -7,9 +7,6 @@ return {
 
         -- Only one of these is needed.
         "nvim-telescope/telescope.nvim", -- optional
-        "ibhagwan/fzf-lua", -- optional
-        "nvim-mini/mini.pick", -- optional
-        "folke/snacks.nvim", -- optional
     },
     config = function()
         require("neogit").setup({
