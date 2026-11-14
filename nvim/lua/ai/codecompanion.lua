@@ -193,6 +193,37 @@ return -- lazy.nvim
                     -- 可选取值：true（显示）、false（隐藏）
                     show_reasoning = false,
 
+                    title = {
+                        text = {
+                            buffer = function(metadata)
+                                local title = metadata.title or "CodeCompanion.nvim"
+
+                                if vim.trim(title):match("^Sharing the following file as context:") then
+                                    local question_lines = {}
+                                    local found_question = false
+
+                                    for _, line in ipairs(vim.split(title, "\n")) do
+                                        local trimmed = vim.trim(line)
+                                        local is_context_line = trimmed == ""
+                                            or trimmed:match("^Sharing the following file as context:")
+                                            or trimmed:match("^the files I've shared:?")
+
+                                        if found_question or not is_context_line then
+                                            found_question = true
+                                            table.insert(question_lines, line)
+                                        end
+                                    end
+
+                                    local question = vim.trim(table.concat(question_lines, "\n"))
+                                    title = question ~= "" and question or "CodeCompanion.nvim"
+                                end
+
+                                title = title:gsub("[\r\n]+", " ")
+                                return string.format("%s (%s)", title, metadata.adapter.name)
+                            end,
+                        },
+                        position = "buffer", -- Can be "buffer", "winbar" or false
+                    },
                     -- 布局
                     window = {
                         -- 是否在 buffer 列表中显示 Chat Buffer
@@ -804,7 +835,7 @@ return -- lazy.nvim
                                 -- 匹配不到只会 warn，会话保持 agent 默认值
                                 session_config_options = {
                                     model = platform.is_office and "GPT-6 Luna" or nil,
-                                    thought_level = "max",
+                                    thought_level = platform.is_office and "max" or nil,
                                 },
                             },
                         })
