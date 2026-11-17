@@ -6,6 +6,22 @@
 local creds = require("config.credentials")
 local platform = require("config.platform")
 
+local function from_first_chinese_character(text)
+    for index = 0, vim.fn.strchars(text) - 1 do
+        local codepoint = vim.fn.char2nr(vim.fn.strcharpart(text, index, 1), true)
+        local is_chinese = (codepoint >= 0x3400 and codepoint <= 0x9FFF)
+            or (codepoint >= 0xF900 and codepoint <= 0xFAFF)
+            or (codepoint >= 0x20000 and codepoint <= 0x2FA1F)
+            or (codepoint >= 0x30000 and codepoint <= 0x323AF)
+
+        if is_chinese then
+            return vim.fn.strcharpart(text, index)
+        end
+    end
+
+    return text
+end
+
 return -- lazy.nvim
 {
     "DBL2017/codecompanion.nvim",
@@ -219,7 +235,17 @@ return -- lazy.nvim
                                 end
 
                                 title = title:gsub("[\r\n]+", " ")
-                                return string.format("%s (%s)", title, metadata.adapter.name)
+                                title = from_first_chinese_character(title)
+
+                                local adapter = metadata.adapter.name
+                                local suffix = string.format(" (%s)", adapter)
+                                local suffix_chars = vim.fn.strchars(suffix)
+                                if suffix_chars > 64 then
+                                    suffix = vim.fn.strcharpart(suffix, 0, 63) .. ")"
+                                    suffix_chars = 64
+                                end
+
+                                return vim.fn.strcharpart(title, 0, 64 - suffix_chars) .. suffix
                             end,
                         },
                         position = "buffer", -- Can be "buffer", "winbar" or false
@@ -828,7 +854,7 @@ return -- lazy.nvim
                             -- copilot不需要设置环境变量api_key，而是copilot_cli直接读取环境变量COPILOT_GITHUB_TOKEN
                             defaults = {
                                 timeout = 30000, -- 30 seconds
-                                mcpServers = "inherit_from_config",
+                                -- mcpServers = "inherit_from_config",
                                 -- v20: ACP 的会话级选项统一放这里，顶层 model/mode 是旧格式（v21 移除）
                                 -- 键 = agent 公布的 category，值匹配 value 或 display name（忽略大小写）
                                 -- 可用 `gd` 打开 debug 窗口、或 `/acp_session_options` 查看实际取值；
@@ -1128,17 +1154,16 @@ return -- lazy.nvim
                     tplink_qwen_internal = function()
                         return require("codecompanion.adapters").extend("tplink_qwen", {
                             name = "tplink_qwen_internal",
-                            url = "http://172.29.158.38:8000/v1/chat/completions",
+                            url = "https://crdllm01.tp-link.com/ai-proxy-hub/v1/chat/completions",
                             env = {
-                                api_key = function()
-                                    return nil
-                                end, -- 本地模型通常不需要 API key
+                                api_key = type(creds.tplink_qwen.api_key) == "function" and creds.tplink_qwen.api_key()
+                                    or creds.tplink_qwen.api_key,
                             },
                             schema = {
                                 model = {
-                                    default = "Qwen3.6-35B-A3B",
+                                    default = "local/qwen3.8-flash-next",
                                     choices = {
-                                        ["Qwen3.6-35B-A3B"] = {
+                                        ["local/qwen3.8-flash-next"] = {
                                             meta = { context_window = 262144 },
                                             opts = {
                                                 can_reason = true,

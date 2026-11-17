@@ -1,6 +1,6 @@
 return {
     "bullets-vim/bullets.vim",
-    ft = { "markdown", "text" },
+    ft = { "markdown" },
     init = function()
         vim.g.bullets_enabled_file_types = {
             "markdown",

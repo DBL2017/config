@@ -7,6 +7,11 @@ return {
             return os.getenv("TPLINK_PASSWORD")
         end,
     },
+    tplink_qwen = {
+        api_key = function()
+            return os.getenv("TPLINK_QWEN_API_KEY")
+        end,
+    },
     siliconflow = {
         api_key = function()
             return os.getenv("SILICONFLOW_API_KEY")
