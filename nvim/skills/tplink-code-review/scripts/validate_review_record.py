@@ -8,6 +8,7 @@ import re
 import sys
 
 from discover_risk_sites import verify_sources
+from review_platform import configure_stdio, record_lock
 
 CHECKS = ("functional_paths", "call_interface", "resource_lifetime",
           "shared_state_context")
@@ -23,7 +24,7 @@ RISK_CHECKS = {
 }
 RULES_PATH = (Path(__file__).resolve().parent.parent
               / "references" / "tplink-c-review-rules.md")
-TPL_ID_RE = re.compile(r"`(TPL-C-[A-Z]+-\d{3})`")
+TPL_ID_RE = re.compile(r"\b(TPL-C-[A-Z]+-\d{3})\b")
 CLAUSE_RE = re.compile(r"§[0-9]+(\.[0-9]+)*")
 PROJECT_RE = re.compile(r"项目契约（[^）]+:[0-9]+(?:-[0-9]+)?）")
 
@@ -52,8 +53,10 @@ def require_closed(items, label, kind):
 def compact_summary(summary):
     return {**{key: value for key, value in summary.items()
                if not key.startswith("remaining")},
-            "next_file": next(iter(summary["remaining_files"]), None),
+            "next_file": next(iter(summary["remaining_files"] +
+                                   summary["remaining_standards_files"]), None),
             "pending_files": len(summary["remaining_files"]),
+            "pending_standards_files": len(summary["remaining_standards_files"]),
             "pending_state_groups": len(summary["remaining_state_groups"])}
 
 
@@ -76,8 +79,9 @@ def rule_id_index():
     return set(re.findall(r"`(TPL-C-[A-Z]+-\d{3})`", RULES_PATH.read_text(encoding="utf-8")))
 
 
-def validate_rule_basis(basis):
-    known = rule_id_index()
+def validate_rule_basis(basis, known=None):
+    if known is None:
+        known = rule_id_index()
     for entry in basis:
         require(CLAUSE_RE.search(entry) or PROJECT_RE.search(entry),
                 f"rule_basis entry lacks §clause or 项目契约 citation: {entry}")
@@ -151,6 +155,73 @@ def validate_evidence_catalog(record, issues):
                 f"{key}: catalog evidence must contain source locations, not references")
     for key in evidence_references([record, list(issues.values())]):
         require(key in catalog, f"Unknown evidence reference @{key}")
+
+
+def validate_standards_reviews(record, issues):
+    remaining = []
+    known_rules = rule_id_index()
+    catalog = record.get("evidence_catalog", {})
+    dependencies = (set(record["file_checks"]) | set(record.get("supporting_files", {}))
+                    | set(catalog) | set(issues)
+                    | {item["id"] for item in record["traces"] + record["state_groups"]})
+
+    def located(entries):
+        return evidence(entries) and source_evidence([
+            location for entry in entries
+            for location in (catalog[entry[1:]]["evidence"]
+                             if entry.startswith("@") else [entry])])
+
+    for path, checks in record["file_checks"].items():
+        review = checks.get("standards_review", {"status": "pending", "rule_checks": []})
+        require(isinstance(review, dict), f"{path}: standards_review must be an object")
+        status = review.get("status")
+        require(status in ("pending", "blocked", "complete", "not_applicable"),
+                f"{path}: invalid standards_review status")
+        rules = review.get("rule_checks", [])
+        require(isinstance(rules, list), f"{path}: standards rule_checks must be a list")
+        current = (status in ("complete", "not_applicable") and text(checks["identity"])
+                   and review.get("source_identity") == checks["identity"])
+        if status in ("blocked", "not_applicable"):
+            require(text(review.get("reason")), f"{path}: standards review reason required")
+        if status == "not_applicable":
+            require(not rules and located(review.get("evidence")),
+                    f"{path}: inapplicable standards review needs source evidence and no rules")
+        if status == "complete":
+            require(rules, f"{path}: completed standards review needs rule_checks")
+        for index, rule in enumerate(rules):
+            label = f"{path}/standards_review/{index}"
+            require(isinstance(rule, dict), f"{label}: rule check must be an object")
+            basis = rule.get("rule_basis")
+            require(evidence(basis) and all(TPL_ID_RE.search(item) or PROJECT_RE.search(item)
+                                           for item in basis),
+                    f"{label}: stable rule_basis citations required")
+            validate_rule_basis(basis, known_rules)
+            disposition = rule.get("disposition")
+            require(disposition in ("satisfied", "finding", "exempt", "not_applicable"),
+                    f"{label}: invalid rule disposition")
+            require(located(rule.get("evidence")) and text(rule.get("reason")),
+                    f"{label}: source evidence and disposition reason required")
+            linked = rule.get("issue_ids", [])
+            require(isinstance(linked, list) and all(text(key) for key in linked)
+                    and len(linked) == len(set(linked)),
+                    f"{label}: issue_ids must be unique IDs")
+            if disposition == "finding":
+                require(linked and all(key in issues for key in linked),
+                        f"{label}: finding needs linked issues")
+                if current:
+                    require(all(issues[key]["status"] == "confirmed" for key in linked),
+                            f"{label}: completed finding needs confirmed issues")
+            else:
+                require(not linked, f"{label}: non-finding rule cannot claim issues")
+            reused = rule.get("dependencies", [])
+            require(isinstance(reused, list) and all(text(key) for key in reused)
+                    and not set(reused) - dependencies,
+                    f"{label}: dependencies must identify tracked files or evidence/record IDs")
+        if not current:
+            remaining.append(path)
+    return {"standards_total": len(record["file_checks"]),
+            "standards_completed": len(record["file_checks"]) - len(remaining),
+            "remaining_standards_files": remaining}
 
 
 def scan_fields(format_string):
@@ -661,7 +732,7 @@ def load_record(path, allow_transaction=False):
     return path, record, issues
 
 
-def derive_phase(record, issues, risk_summary):
+def derive_phase(record, issues, risk_summary, standards_summary):
     inventory = record.get("inventory", {})
     inv_ok = inventory.get("reconciled") is True
     checks = record.get("file_checks", {})
@@ -680,7 +751,8 @@ def derive_phase(record, issues, risk_summary):
     validation_ok = validation.get("status") in (
         "executed", "unavailable", "unsafe", "not_applicable")
     if inv_ok and checks_complete and not risk_summary["remaining_risk_files"]:
-        if traces_resolved and issues_resolved and validation_ok:
+        if (traces_resolved and issues_resolved and validation_ok
+                and not standards_summary["remaining_standards_files"]):
             return "integration"
         return "integrating"
     return "initial"
@@ -778,6 +850,7 @@ def validate(record, issues, gate="progress"):
     prior_summary = validate_prior_findings(record, issues, gate)
     remaining = list(dict.fromkeys(remaining + risk_summary["remaining_risk_files"]))
     state_summary = validate_state_groups(record, checks, by_id, issues, gate)
+    standards_summary = validate_standards_reviews(record, issues)
     progress = record.get("progress")
     require(isinstance(progress, dict), "progress required")
     require(text(progress.get("next_step")), "progress.next_step required")
@@ -816,6 +889,8 @@ def validate(record, issues, gate="progress"):
         unresolved = [key for key, issue in issues.items()
                       if issue["status"] in ("pending", "blocked")]
         require_closed(unresolved, "Unresolved issues", "issue")
+        require_closed(standards_summary["remaining_standards_files"],
+                       "Standards review incomplete", "file")
         validation = record.get("validation", {})
         require(isinstance(validation, dict) and validation.get("status") in
                 ("executed", "unavailable", "unsafe", "not_applicable"),
@@ -828,8 +903,8 @@ def validate(record, issues, gate="progress"):
         require(set(report_map) == confirmed, "Confirmed issue missing report mapping")
     return {"total": len(included), "completed": len(included) - len(remaining),
             "remaining_files": remaining, "confirmed": len(confirmed),
-            "derived_phase": derive_phase(record, issues, risk_summary),
-            **state_summary, **risk_summary, **prior_summary}
+            "derived_phase": derive_phase(record, issues, risk_summary, standards_summary),
+            **state_summary, **risk_summary, **prior_summary, **standards_summary}
 
 
 def main():
@@ -844,10 +919,13 @@ def main():
     args = parser.parse_args()
     try:
         require(args.offset >= 0 and args.limit > 0, "Invalid diagnostic pagination")
-        _, record, issues = load_record(args.record)
-        summary = validate(record, issues, args.gate)
-        if args.gate in ("initial", "integration", "final"):
-            verify_sources(record)
+        path = args.record.resolve()
+        validate_record_location(path, json.loads(path.read_text(encoding="utf-8")))
+        with record_lock(path.with_name("record.lock"), exclusive=False):
+            _, record, issues = load_record(path)
+            summary = validate(record, issues, args.gate)
+            if args.gate in ("initial", "integration", "final"):
+                verify_sources(record)
     except (OSError, ValueError, TypeError, KeyError) as error:
         diagnostic = {"error": f"Record validation failed: {error}", "gate": args.gate}
         if isinstance(error, RecordError) and error.items is not None:
@@ -865,4 +943,5 @@ def main():
 
 
 if __name__ == "__main__":
+    configure_stdio()
     sys.exit(main())

@@ -66,6 +66,25 @@ class GateOutputTests(unittest.TestCase):
         full = self.run_gate("--gate", "initial", "--details")
         self.assertEqual(len(json.loads(full.stderr)["gap"]["items"]), 1000)
 
+    def test_standards_gaps_are_paginated_as_file_tasks(self):
+        record = record_for(12, 12)
+        for checks in record["file_checks"].values():
+            checks.pop("standards_review")
+        self.save(record)
+        result = self.run_gate("--gate", "integration", "--offset", "5", "--limit", "5")
+        self.assertEqual(result.returncode, 1)
+        diagnostic = json.loads(result.stderr)
+        self.assertIn("Standards review incomplete", diagnostic["error"])
+        self.assertEqual(diagnostic["gap"], {
+            "kind": "file", "total": 12, "offset": 5,
+            "items": [f"src/file{i}.c" for i in range(5, 10)], "next_offset": 10})
+        result = self.run_gate()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary["completed"], 12)
+        self.assertEqual(summary["pending_standards_files"], 12)
+        self.assertEqual(summary["next_file"], "src/file0.c")
+
     def test_trace_issue_and_state_gaps_identify_query_kind(self):
         record = record_for()
         record["traces"] = [{"id": f"T{i:03}", "status": "pending", "issue_ids": []}

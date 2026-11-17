@@ -8,7 +8,7 @@ description: >-
   requests a TP-LINK-style security, correctness, or stability review. Review
   only the requested scope, report actionable defects in Simplified Chinese,
   and never modify the reviewed code.
-compatibility: Requires repository/file access and Git for local diffs; full-source review tools require POSIX and Python 3; Gerrit retrieval requires Python 3.8+, HTTPS access and GERRIT_AUTH_NAME/GERRIT_AUTH_TOKEN HTTP credentials.
+compatibility: Requires repository/file access, Python 3.8+ on POSIX or native Windows, and Git for local diffs; Gerrit retrieval requires HTTPS and GERRIT_AUTH_NAME/GERRIT_AUTH_TOKEN HTTP credentials. Windows session/artifact storage requires local ACL-capable storage such as NTFS; no third-party Python packages.
 ---
 
 # TP-LINK Code Review
@@ -22,6 +22,10 @@ reports as `YYYY-MM-DD-Target-评审报告-v1.md` in the working directory where
 review starts, even if it is inside that repository; this report is the only
 permitted review output there. Target is the full filename (including extension)
 for a file, or the module directory name. Other reviews report in chat.
+
+For native Windows invocation, encoding and storage requirements, read
+`references/record-tools.md` for full-source reviews, or
+`references/gerrit-retrieval.md` for Gerrit.
 
 ## 1. Resolve the exact source
 
@@ -227,11 +231,12 @@ Before reporting each suspicion:
 - Deduplicate by root cause. Recommend the smallest concrete repair, not a patch.
   Names, smells, generic test absence and guessed costs are leads, not defects.
   Architectural/performance/reuse findings need a concrete contract or cost.
-- Before concluding there are no findings, make a separate standards pass over
-  changed lines: check added/modified identifiers against applicable naming
-  rules, and changed control statements and macros against their specific rules.
-  Report only verified, attributable violations. A generic smell remains a
-  lead, but a confirmed mismatch with an explicit TP-LINK rule is actionable
+- Before finalizing any C/C++ review, make a separate standards pass over the
+  complete selected scope (or attributable changed lines for change reviews),
+  regardless of whether functional findings already exist. Check identifiers
+  against naming rules, and control statements/macros against their specific
+  rules. Report only verified, attributable violations. A generic smell remains
+  a lead, but a confirmed mismatch with an explicit TP-LINK rule is actionable
   (usually Low) even without runtime impact. If a documented repository
   exception or conflicting local convention applies, cite it and explain the
   precedence; do not silently omit a confirmed mismatch.
@@ -250,20 +255,20 @@ Never invent locations, ownership, business rules, runtime facts or check result
 
 ## 4. Complete the selected route
 
-For full-source reviews, follow the completion reference through inventory,
-four-dimensional file coverage, integrated traces and issue reconciliation.
-A full-file inventory stays at one target; integration may use supporting files
-without promoting them to targets. Reuse stable evidence
-and dependency IDs through the record tools rather than re-reading shared paths.
-Do not stop at a findings quota or confuse inspected files with proven paths.
-After compaction, use the validated recovery working set, verify source identity,
-then continue the first unfinished task; do not dump the historical journal.
-Deliver the generated full-source report as a file, with only its path and review
-status in chat. For continuations, update the same report at each handoff and
-on completion until it says `评审状态：已完成`; keep its original date and `v1`
-filename rather than creating a new report per turn.
-Preserve the original working-directory destination even if a continuation
-starts in a different directory; do not run the generator from the skill directory.
+For full-file and module reviews, follow `references/module-review-completion.md`
+for stage gates, standards coverage, continuation and delivery. A full-file
+inventory stays at one target; supporting files never become extra targets.
+Use `references/record-tools.md` for record transactions, read-back, recovery
+and platform commands, not a second checklist.
+
+Never declare completion until all scoped work, including evidenced per-file
+`standards_review`, is closed, integration/final gates pass, and the generator
+successfully writes and reads back the report. Initial coverage, a findings
+quota or an empty task queue alone cannot establish completion. Reuse verified
+evidence through its dependency IDs instead of repeating functional analysis.
+If unfinished, continue; only a genuine interruption permits a generated partial
+report. Deliver only the generated report path and status in chat, retaining the
+original filename and working-directory destination across continuations.
 
 For snippets and change reviews, retain the narrow source boundary and render using
 `references/report-format.md` directly in chat, without creating a report file.

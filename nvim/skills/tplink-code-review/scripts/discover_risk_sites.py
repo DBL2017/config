@@ -9,6 +9,8 @@ from pathlib import Path
 import re
 import sys
 
+from review_platform import configure_stdio
+
 FAMILIES = {
     "string_boundary": (
         "strcpy strncpy strcat strncat memcpy memmove sprintf snprintf vsprintf "
@@ -172,4 +174,5 @@ def main():
 
 
 if __name__ == "__main__":
+    configure_stdio()
     sys.exit(main())

@@ -15,7 +15,7 @@ import threading
 import time
 import unittest
 from unittest.mock import Mock, patch
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from fetch_gerrit_context import main as context_main
 from fetch_gerrit_patch import (
@@ -253,6 +253,34 @@ class RetrievalWorkflowTests(RestFixture):
                 self.fetch()
         self.assertEqual(self.endpoint.requests, [])
 
+    def test_private_directory_failure_stops_before_http(self):
+        from review_platform import private_directory
+
+        for failed_name in ("output", "diagnostics"):
+            with self.subTest(failed_name=failed_name):
+                def secure(path, **options):
+                    if failed_name == "output" or path.name == "diagnostics":
+                        raise PermissionError("Windows DACL refused")
+                    private_directory(path, **options)
+
+                with patch("fetch_gerrit_patch.private_directory", side_effect=secure):
+                    with self.assertRaises(RetrievalError) as caught:
+                        self.fetch()
+                self.assertEqual(caught.exception.details["stage"], "artifact_init")
+                self.assertIn("Windows DACL refused", str(caught.exception))
+        self.assertEqual(self.endpoint.requests, [])
+
+    def test_context_permission_failure_stops_before_fetch_or_cache_read(self):
+        result = self.fetch()
+        self.context(result)
+        request_count = len(self.endpoint.requests)
+        with patch("fetch_gerrit_patch.private_directory",
+                   side_effect=PermissionError("Windows DACL refused")):
+            with self.assertRaises(RetrievalError) as caught:
+                self.context(result)
+        self.assertEqual(caught.exception.details["stage"], "context_cache")
+        self.assertEqual(len(self.endpoint.requests), request_count)
+
     def test_timeout_truncation_redirect_and_tls_errors_are_explicit(self):
         class SlowResponse(Response):
             def read1(self, size):
@@ -318,6 +346,20 @@ class RetrievalWorkflowTests(RestFixture):
         records = read_records(Path(result["http_diagnostics"]))
         self.assertGreaterEqual(len(records), 5)
         self.assertLessEqual(len(records), 4 + 16)
+
+    def test_parallel_distinct_context_files_append_complete_diagnostic_lines(self):
+        result = self.fetch()
+        names = [f"src/context-{number}.c" for number in range(16)]
+        for name in names:
+            self.endpoint.content(
+                self.base_path + SHA2 + "/files/" + quote(name, safe="") + "/content",
+                name.encode("utf-8"))
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            records = list(executor.map(lambda name: self.context(result, name), names))
+        self.assertEqual([item["path"] for item in records], names)
+        diagnostics = read_records(Path(result["http_diagnostics"]))
+        self.assertEqual(len(diagnostics), 4 + len(names))
+        self.assertTrue(all(item["status"] == "succeeded" for item in diagnostics))
 
 
 if __name__ == "__main__":

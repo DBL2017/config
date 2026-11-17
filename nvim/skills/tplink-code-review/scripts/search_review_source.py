@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 
+from review_platform import configure_stdio
 from validate_review_record import require
 
 
@@ -151,4 +152,5 @@ def main():
 
 
 if __name__ == "__main__":
+    configure_stdio()
     sys.exit(main())

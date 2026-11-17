@@ -3,6 +3,8 @@
 使用 skill 自带脚本，仅依赖 Python 3.8+ 和 HTTPS。change 查询、精确 patch
 下载和上下文读取全部通过 Gerrit REST Basic Auth 完成；不调用 SSH、Git 或
 本地仓库，不要求 SSH 密钥，也不下载完整 Git 对象库。不提交评论或投票。
+支持 POSIX 和原生 Windows，无第三方 Python 依赖。Windows 使用本地支持 ACL
+的会话存储（如 NTFS），不要使用 FAT 或网络共享。
 
 ## HTTP 认证
 
@@ -11,6 +13,15 @@
 ```sh
 export GERRIT_AUTH_NAME='your-gerrit-username'
 export GERRIT_AUTH_TOKEN='your-gerrit-http-password'
+```
+
+PowerShell 使用以下语法；值为占位符，不要将真实凭据保存到脚本中：
+
+```powershell
+$env:GERRIT_AUTH_NAME = '<HTTP username>'
+$env:GERRIT_AUTH_TOKEN = '<HTTP Token>'
+$env:PYTHONUTF8 = '1'
+$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 ```
 
 使用 Gerrit 提供的 **HTTP Password**，不是账户登录密码、SSH 私钥密码或浏览器
@@ -42,6 +53,14 @@ python3 <skill-dir>/scripts/fetch_gerrit_patch.py \
   --web-url https://review.example.com \
   --output /path/to/session/files/change-by-id
 ```
+
+PowerShell 命令使用 `py -3` 或实际可用的 Python 3，路径加引号，整条命令写在一行：
+
+```powershell
+py -3 "<skill-dir>\scripts\fetch_gerrit_patch.py" "https://review.example.com/c/team/project/+/12345/3" --output "<session-dir>\files\change-12345-ps3"
+```
+
+不要照搬 Bash 的 `export` 和 `\` 续行。脚本的标准输入、输出与诊断均使用 UTF-8。
 
 支持 change number、`change/patchset`、Change-Id、7–40 位十六进制 SHA 和 Gerrit
 change 页面 URL。纯数字按 change 编号解释。传 Gerrit Web URL 时，站点和页面中
@@ -76,6 +95,12 @@ python3 <skill-dir>/scripts/fetch_gerrit_context.py \
   path/to/header.h --side base
 ```
 
+```powershell
+py -3 "<skill-dir>\scripts\fetch_gerrit_context.py" "<session-dir>\files\change-12345-ps3\manifest.json" "path/to/header.h" --side base
+```
+
+Gerrit 文件路径始终使用 `/`；本地产物路径按当前操作系统表示。
+
 默认 `--side revision`；`--side base` 使用该 patchset 的第一父提交。删除文件
 读取 base，新增文件读取 revision；重命名在 base 使用 `old_path`，在 revision
 使用 `path`。根提交没有 base。路径必须是仓库相对路径；绝对路径、空路径段和
@@ -84,6 +109,9 @@ python3 <skill-dir>/scripts/fetch_gerrit_context.py \
 返回 JSON 给出本地缓存路径、来源 revision、文件路径、长度和 SHA-256。内容按
 revision/path 哈希缓存，并校验缓存身份及哈希后复用。文本文件按需读取必要行；
 二进制文件不要当作文本或执行。源码不自动全部载入上下文。
+同一缓存项的读取、下载与替换使用文件锁串行化，避免 Windows 打开文件时拒绝
+并发替换；不同文件仍可并行获取。HTTP 诊断追加也使用独立锁保护完整日志行。
+Windows 锁获取超过 CRT 的重试窗口（约十秒）会明确失败，不绕过锁继续。
 
 ## 产物与失败诊断
 
@@ -99,7 +127,13 @@ revision/path 哈希缓存，并校验缓存身份及哈希后复用。文本文
 | `diagnostics/http-requests.jsonl` | 每请求的 endpoint、阶段、状态、字节数、耗时及错误 |
 | `context/` | 明确请求后缓存的同版本文件和 SHA-256 记录 |
 
-诊断日志不保存认证头、凭据或响应源码，文件权限为 0600。失败时 stderr 返回
+下载前先保护产物与诊断目录；POSIX 目录权限为 0700，诊断日志为 0600。
+Windows 通过系统 API 设置受保护的可继承 DACL，仅允许当前进程用户及 SYSTEM
+完全控制，产物和缓存文件继承目录限制，不依赖 `chmod` 模拟 NTFS 权限。
+ACL 设置失败时在任何 HTTP 请求前停止，返回实际 `artifact_init` 错误；
+上下文缓存的权限准备失败则报告 `context_cache`，不读取缓存或下载替代内容。
+
+诊断日志不保存认证头、凭据或响应源码。失败时 stderr 返回
 JSON，包括实际阶段、HTTPS endpoint、HTTP 状态、具体错误及诊断路径；HTTP 超时
 标注 `http_timeout`。失败的部分产物不能用于评审；重试请换新的输出目录。
 若所需上下文无法获取，报告评审未完成，不以工作树或最新分支替代。

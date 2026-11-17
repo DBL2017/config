@@ -16,9 +16,10 @@ from pathlib import Path
 import re
 import ssl
 import sys
-import tempfile
 import time
 from urllib.parse import quote, unquote, urlencode, urlsplit
+
+from review_platform import atomic_write, configure_stdio, private_directory, record_lock
 
 
 QUERY_ATTEMPTS = 3
@@ -197,6 +198,8 @@ class RestClient:
         self.timeout, self.connect_timeout = timeout, connect_timeout
         self.authorization = "Basic " + base64.b64encode(
             f"{username}:{token}".encode("utf-8")).decode("ascii")
+        with error_context("artifact_init", str(self.directory)):
+            private_directory(self.directory, parents=True, exist_ok=True)
 
     @contextmanager
     def operation(self, stage, endpoint):
@@ -293,18 +296,19 @@ class RestClient:
             connection.close()
             record["elapsed_seconds"] = round(time.monotonic() - started, 3)
             with error_context("diagnostic_write", str(self.directory)):
-                self.directory.mkdir(mode=0o700, exist_ok=True)
                 path = self.directory / "http-requests.jsonl"
                 require(not self.directory.is_symlink() and not path.is_symlink(),
                         "HTTP diagnostics must not be symlinks")
                 body = (json.dumps(sanitize_diagnostic(record), ensure_ascii=True) + "\n").encode()
-                descriptor = os.open(path, os.O_APPEND | os.O_CREAT | os.O_WRONLY
-                                     | getattr(os, "O_NOFOLLOW", 0), 0o600)
-                try:
-                    require(os.write(descriptor, body) == len(body),
-                            "Incomplete HTTP diagnostic write")
-                finally:
-                    os.close(descriptor)
+                with record_lock(self.directory / "http-requests.lock"):
+                    descriptor = os.open(path, os.O_APPEND | os.O_CREAT | os.O_WRONLY
+                                         | getattr(os, "O_NOFOLLOW", 0)
+                                         | getattr(os, "O_BINARY", 0), 0o600)
+                    try:
+                        require(os.write(descriptor, body) == len(body),
+                                "Incomplete HTTP diagnostic write")
+                    finally:
+                        os.close(descriptor)
 
     def json(self, resource, stage):
         with self.operation(stage, self.url + "/a" + resource):
@@ -493,9 +497,8 @@ def retrieve(args):
         url = web_url(args.web_url or selection.web_url or "")
         output = Path(args.output).resolve()
     with error_context("artifact_init", str(output)):
-        output.mkdir(mode=0o700, parents=True, exist_ok=False)
+        private_directory(output, parents=True)
     diagnostics = output / "diagnostics"
-    diagnostics.mkdir(mode=0o700, exist_ok=True)
     client = RestClient(url, diagnostics, username, token,
                         args.timeout, args.connect_timeout)
     change, number, project = query_change_id(client, selection, project, diagnostics)
@@ -519,12 +522,12 @@ def retrieve(args):
         "context_directory": str(output / "context"),
     }
     with error_context("artifact_write", str(output)):
-        (output / "patch.diff").write_bytes(diff)
-        (output / "commit.txt").write_bytes(message)
-        (output / "change.json").write_text(
-            json.dumps(change, ensure_ascii=True, indent=2) + "\n", encoding="utf-8")
-        (output / "manifest.json").write_text(
-            json.dumps(manifest, ensure_ascii=True, indent=2) + "\n", encoding="utf-8")
+        atomic_write(output / "patch.diff", diff)
+        atomic_write(output / "commit.txt", message)
+        atomic_write(output / "change.json",
+                     (json.dumps(change, ensure_ascii=True, indent=2) + "\n").encode("utf-8"))
+        atomic_write(output / "manifest.json",
+                     (json.dumps(manifest, ensure_ascii=True, indent=2) + "\n").encode("utf-8"))
     return manifest
 
 
@@ -559,8 +562,10 @@ def retrieve_context(args):
     identity = hashlib.sha256((selected_sha + "\0" + path).encode("utf-8")).hexdigest()
     content_path, record_path = directory / (identity + ".bin"), directory / (identity + ".json")
     with error_context("context_cache", str(directory)):
-        require(not directory.is_symlink(), "Context directory must not be a symlink")
-        directory.mkdir(mode=0o700, exist_ok=True)
+        private_directory(manifest_path.parent, exist_ok=True)
+        private_directory(directory, exist_ok=True)
+    with error_context("context_cache", str(directory)), record_lock(
+            directory / (identity + ".lock")):
         require(not content_path.is_symlink() and not record_path.is_symlink(),
                 "Context cache must not contain symlinks")
         if content_path.exists() and record_path.exists():
@@ -577,33 +582,24 @@ def retrieve_context(args):
                     and record.get("sha256") == hashlib.sha256(data).hexdigest()
                     and record.get("bytes") == len(data), "Context cache identity/hash mismatch")
             return record
-    username, token = credentials()
-    client = RestClient(url, manifest_path.parent / "diagnostics", username, token,
-                        args.timeout, args.connect_timeout)
-    resource = (f"/changes/{quote(project, safe='')}~{number}/revisions/{revision}"
-                f"/files/{quote(path, safe='')}/content")
-    if args.side == "base":
-        resource += "?parent=1"
-    data = client.content(resource, "context_fetch", args.max_bytes)
-    record = {"revision": selected_sha, "path": path, "content": str(content_path),
-              "web_url": url, "project": project, "change": number,
-              "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
-    with error_context("context_cache", str(directory)):
+        with error_context("input_validation"):
+            username, token = credentials()
+        client = RestClient(url, manifest_path.parent / "diagnostics", username, token,
+                            args.timeout, args.connect_timeout)
+        resource = (f"/changes/{quote(project, safe='')}~{number}/revisions/{revision}"
+                    f"/files/{quote(path, safe='')}/content")
+        if args.side == "base":
+            resource += "?parent=1"
+        data = client.content(resource, "context_fetch", args.max_bytes)
+        record = {"revision": selected_sha, "path": path, "content": str(content_path),
+                  "web_url": url, "project": project, "change": number,
+                  "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
         for destination, body in (
                 (content_path, data),
                 (record_path, (json.dumps(record, ensure_ascii=True, indent=2) + "\n")
                  .encode("utf-8"))):
-            temporary = None
-            try:
-                with tempfile.NamedTemporaryFile(dir=directory, delete=False) as stream:
-                    temporary = Path(stream.name)
-                    temporary.chmod(0o600)
-                    stream.write(body)
-                os.replace(temporary, destination)
-            finally:
-                if temporary is not None:
-                    temporary.unlink(missing_ok=True)
-    return record
+            atomic_write(destination, body)
+        return record
 
 
 def main(argv=None):
@@ -634,4 +630,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    configure_stdio()
     sys.exit(main())

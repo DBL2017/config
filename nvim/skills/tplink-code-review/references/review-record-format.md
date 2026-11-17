@@ -5,12 +5,14 @@ the reviewed repository. Use absolute paths when invoking bundled scripts.
 Do not copy example status/evidence as real review results.
 
 Prefer `record-tools.md` commands over manually writing this schema. This file
-owns field definitions and migrations, not stage gates or write policy (see
-`module-review-completion.md`). Incremental commands preserve version-3 records.
+owns field definitions and migrations; `module-review-completion.md` owns stage
+gates and `record-tools.md` owns transactions and read-back policy.
+Incremental commands preserve version-3 records.
 
 ## Contents
 
 - [review.json](#reviewjson)
+- [Standards evidence](#standards-evidence)
 - [Risk call-site evidence](#risk-call-site-evidence)
 - [Shared-state evidence](#shared-state-evidence)
 - [issues.jsonl](#issuesjsonl)
@@ -51,6 +53,11 @@ owns field definitions and migrations, not stage gates or write policy (see
       "resource_lifetime": {"status": "pending", "evidence": []},
       "shared_state_context": {
         "status": "pending", "evidence": [], "state_group_ids": []
+      },
+      "standards_review": {
+        "status": "pending",
+        "source_identity": "actual file content hash",
+        "rule_checks": []
       }
     }
   },
@@ -76,9 +83,9 @@ a directory for module reviews, the complete file path for file reviews.
 A file review's inventory must contain exactly that one in-scope file,
 even when it is a header or script. Necessary external callers, headers,
 configuration and tests are supporting files, not additional targets.
-Both routes use the same four checks, state/trace/issue records, completion
-gates and continuation protocol. File report names use the full filename
-including extension; module report names keep their existing directory name.
+Both routes use the same four initial checks, standards coverage, state/trace/issue
+records, completion gates and continuation protocol. File report names use the
+full filename including extension; module report names keep their existing directory name.
 
 Set `inventory.reconciled` only after cross-checking build/conditional inputs.
 Inventory counts must match its unique paths. Excluded items require a reason.
@@ -109,6 +116,54 @@ fields; absence of tools is not automatically a defect.
 `progress.blockers` contains material blockers. Document minor limitations
 in `limitations`. Partial reports require a factual `progress.interruption`;
 script rejection is not itself permission to abandon accessible review work.
+
+## Standards evidence
+
+Each target has an independent `standards_review` object. `status` is `pending`,
+`blocked`, `complete` or `not_applicable`; blocked reviews need a concrete
+`reason`. The record tool owns `source_identity`, binding each explicit standards
+update to the target's current recorded hash. Completed coverage with a missing
+or different hash is unfinished, even if its status says complete.
+
+A complete review requires nonempty `rule_checks`. Each entry has:
+
+- `rule_basis`: nonempty stable TP-LINK IDs with exact `§clause` citations, or
+  project-contract citations in the existing `项目契约（path:line）` format.
+- `disposition`: `satisfied`, `finding`, `exempt` or `not_applicable`.
+- `evidence`: actual source locations, directly or through catalog `@E...` entries.
+- `reason`: the verified rule result, exemption basis or applicability explanation.
+- `issue_ids`: required and nonempty for findings; empty/omitted otherwise.
+  Findings in current complete coverage must link confirmed normal-ledger issues.
+- Optional `dependencies`: exact tracked target/supporting paths or existing
+  catalog, trace, state or issue IDs used by the rule proof.
+
+Record applicable rules and explain exclusions; do not inventory only findings.
+Use documented project precedence for exemptions. A whole-review
+`not_applicable` requires no rules, source evidence and a specific reason why no
+language/project rules apply; it is not a shortcut for unperformed checks.
+Closing updates must explicitly supply the rule list rather than relying on
+an inherited stale snapshot. See `record-tools.md` for a normal update payload.
+
+Existing verified string, ownership and concurrency evidence is reusable.
+Reference its catalog/trace/state IDs instead of repeating source bodies or
+re-running the same analysis. Register project standards documents as supporting
+files and record material dependencies so changed contracts reopen coverage.
+When a referenced finding is reopened or merged, update the standards disposition
+or mark the review pending in the same transaction.
+
+Missing standards coverage in old version-3 records remains progress-readable
+and does not undo initial coverage. It blocks integration/final; `resume`
+queues the target as a file task, and the next update adds pending coverage.
+Normal file/source or dependency invalidation also reopens standards coverage.
+Restricting other invalidation sections cannot preserve affected standards evidence.
+The validator derives `standards_total`, `standards_completed` and
+`remaining_standards_files`; summaries expose `pending_standards_files`.
+Reports show the standards completion count separately from initial coverage.
+
+These gates validate recorded evidence, source binding and issue consistency.
+They do not automatically prove rule applicability, exhaustive rule coverage
+or semantic correctness; the independent standards sweep still belongs to the
+reviewer.
 
 ## Risk call-site evidence
 
@@ -309,8 +364,8 @@ python3 <skill-dir>/scripts/validate_review_record.py <session-dir>/review.json 
 
 `progress` validates structure/links and prints compact derived coverage; `initial`
 also checks reconciled inventory, per-file coverage and risk-site discovery;
-`integration` also checks resolved traces/issues, category-specific risk-site
-proofs and recorded validation; `final` additionally
+`integration` also checks resolved traces/issues, source-bound standards evidence,
+category-specific risk-site proofs and recorded validation; `final` additionally
 requires a bijection between confirmed IDs and report entries. The generator
 constructs that mapping from confirmed issues and validates it before output.
 A final validator alone does not prove a report was actually delivered.

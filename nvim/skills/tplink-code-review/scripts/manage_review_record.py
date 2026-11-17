@@ -4,16 +4,17 @@
 import argparse
 from copy import deepcopy
 from datetime import datetime, timezone
-import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import sys
-import tempfile
 
 from discover_risk_sites import discover, sha
+from review_platform import (
+    atomic_write, configure_stdio, private_directory, record_lock, sync_directory,
+)
 from validate_review_record import (
     CHECKS, RISK_CHECKS, compact_summary, evidence_references, load_record, require, text,
     validate, validate_event,
@@ -27,20 +28,6 @@ def encoded(value):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
-
-
-def atomic_write(path, data):
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
-            temporary = Path(handle.name)
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, path)
-    finally:
-        if temporary is not None and temporary.exists():
-            temporary.unlink()
 
 
 def source_file(repository, name):
@@ -115,6 +102,9 @@ def initialize(path, manifest):
                 initial = {key: {"status": "blocked", "evidence": [], "reason": reason}
                            for key in CHECKS}
             checks[name] = {"identity": identity, **initial}
+            checks[name]["standards_review"] = {
+                "status": "pending", "source_identity": identity, "rule_checks": [],
+            }
             checks[name]["shared_state_context"]["state_group_ids"] = []
             checks[name]["functional_paths"]["risk_inventory"] = {
                 category: {"status": "pending", "trace_ids": []} for category in RISK_CHECKS
@@ -166,7 +156,7 @@ def initialize(path, manifest):
             record["supporting_files"][name] = None
     validate(record, {})
     require(not path.parent.exists(), "Use a new review directory; initialization never overwrites")
-    path.parent.mkdir(parents=True)
+    private_directory(path.parent, parents=True)
     for snapshot, content in prior_snapshots:
         snapshot.write_bytes(content)
     path.with_name("issues.jsonl").touch(exist_ok=False)
@@ -257,9 +247,9 @@ def invalidate(record, issues, keys, reason, sections=None):
             break
         affected.update(extra)
     events = []
-    if "file_checks" in sections:
-        for name, checks in record["file_checks"].items():
-            if name in affected:
+    for name, checks in record["file_checks"].items():
+        if name in affected:
+            if "file_checks" in sections:
                 for key in CHECKS:
                     checks[key]["status"] = "pending"
                     checks[key].pop("reason", None)
@@ -267,6 +257,13 @@ def invalidate(record, issues, keys, reason, sections=None):
                         {"reason": reason, "keys": sorted(keys)})
                 for entry in checks["functional_paths"].get("risk_inventory", {}).values():
                     entry["status"] = "pending"
+            # A narrowed invalidation must not retain changed standards contracts.
+            if "standards_review" in checks:
+                review = checks["standards_review"]
+                review["status"] = "pending"
+                review.pop("reason", None)
+                review.setdefault("invalidated_by", []).append(
+                    {"reason": reason, "keys": sorted(keys)})
     touched_traces = [item for item in record["traces"] if item["id"] in affected
                       and "traces" in sections]
     for item in touched_traces:
@@ -324,6 +321,10 @@ def apply_update(record, issues, payload):
     require(all(text(item) for item in payload.get("limitations", [])),
             "limitations must contain text")
     record, issues = deepcopy(record), deepcopy(issues)
+    for checks in record["file_checks"].values():
+        checks.setdefault("standards_review", {
+            "status": "pending", "source_identity": checks["identity"], "rule_checks": [],
+        })
     legacy_files = [name for name, checks in record["file_checks"].items()
                     if "candidate_scan" not in checks["functional_paths"]
                     and checks["identity"] is not None]
@@ -364,10 +365,22 @@ def apply_update(record, issues, payload):
     for name, delta in payload.get("file_checks", {}).items():
         require(name in record["file_checks"], f"Unknown file: {name}")
         require(isinstance(delta, dict), "File check update must be an object")
-        require(not delta.keys() - set(CHECKS), "Only check fields may be updated")
+        require(not delta.keys() - (set(CHECKS) | {"standards_review"}),
+                "Only check fields may be updated")
         require("candidate_scan" not in delta.get("functional_paths", {}),
                 "candidate_scan is tool-maintained")
+        if "standards_review" in delta:
+            review = delta["standards_review"]
+            require(isinstance(review, dict), "standards_review must be an object")
+            require("source_identity" not in review,
+                    "standards_review.source_identity is tool-maintained")
+            if review.get("status") in ("complete", "not_applicable"):
+                require("rule_checks" in review,
+                        "Closing standards review requires an explicit rule_checks snapshot")
         merge(record["file_checks"][name], delta)
+        if "standards_review" in delta:
+            record["file_checks"][name]["standards_review"]["source_identity"] = (
+                record["file_checks"][name]["identity"])
     for name, checks in record["file_checks"].items():
         if checks["identity"] is not None and (
                 name in changed or "candidate_scan" not in checks["functional_paths"]):
@@ -421,11 +434,7 @@ def commit_update(path, record, events):
     }
     encoded_transaction = encoded(transaction)
     atomic_write(path.with_name("transaction.json"), encoded_transaction)
-    directory_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(directory_fd)
-    finally:
-        os.close(directory_fd)
+    sync_directory(path.parent)
     return recover(path)
 
 
@@ -479,7 +488,9 @@ def recover(path):
 def working_set(record, issues, offset=0, limit=1):
     summary = validate(record, issues)
     changed = source_changes(record)
-    queue = ([("file", name) for name in summary["remaining_files"]] +
+    pending_files = list(dict.fromkeys(summary["remaining_files"] +
+                                      summary["remaining_standards_files"]))
+    queue = ([("file", name) for name in pending_files] +
              [("state", name) for name in summary["remaining_state_groups"]] +
              [("trace", item["id"]) for item in record["traces"]
               if item["status"] in ("pending", "blocked")] +
@@ -549,10 +560,6 @@ def query(path, record, issues, kind, key, offset=0, limit=1):
         name: record["evidence_catalog"][name] for name in sorted(refs)}}
 
 
-LOCK_MODES = {"update": fcntl.LOCK_EX, "recover": fcntl.LOCK_EX,
-              "resume": fcntl.LOCK_SH, "get": fcntl.LOCK_SH}
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("init", "update", "resume", "get", "recover"))
@@ -568,14 +575,13 @@ def main():
         path = args.record.resolve()
         require(args.offset >= 0 and args.limit > 0, "Invalid query pagination")
         if args.command == "init":
-            payload = json.loads(args.input.read_text(encoding="utf-8")
+            payload = json.loads(args.input.read_text(encoding="utf-8-sig")
                                  if args.input else sys.stdin.read())
             result = initialize(path, payload)
         else:
             validate_record_location(path, json.loads(path.read_text(encoding="utf-8")))
-            # Readers share; writers/recovery take an exclusive lock.
-            with path.with_name("record.lock").open("a") as lock:
-                fcntl.flock(lock, LOCK_MODES[args.command])
+            with record_lock(path.with_name("record.lock"),
+                             exclusive=args.command in ("update", "recover")):
                 pending = path.with_name("transaction.json").exists()
                 require(args.command == "recover" or not pending,
                         "Unfinished write; run recover before reading or updating")
@@ -585,7 +591,7 @@ def main():
                     _, record, issues = load_record(path)
                     validate(record, issues)
                     if args.command == "update":
-                        payload = json.loads(args.input.read_text(encoding="utf-8")
+                        payload = json.loads(args.input.read_text(encoding="utf-8-sig")
                                              if args.input else sys.stdin.read())
                         saved, latest, events = apply_update(record, issues, payload)
                         result = commit_update(path, saved, events)
@@ -604,4 +610,5 @@ def main():
 
 
 if __name__ == "__main__":
+    configure_stdio()
     sys.exit(main())

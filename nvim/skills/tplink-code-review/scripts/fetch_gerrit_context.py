@@ -5,6 +5,7 @@ import argparse
 import json
 import sys
 
+from review_platform import configure_stdio
 from fetch_gerrit_patch import (
     MAX_CONTEXT_BYTES, RetrievalError, retrieve_context, sanitize_diagnostic,
 )
@@ -32,4 +33,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    configure_stdio()
     sys.exit(main())

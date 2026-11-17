@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -13,7 +14,9 @@ from generate_review_report import render
 from manage_review_record import (
     apply_update, commit_update, digest, encoded, initialize, query, recover, working_set,
 )
-from test_review_record import issue, no_risk_inventory, risk_record, state_record
+from test_review_record import (
+    issue, no_risk_inventory, risk_record, standards_review, state_record,
+)
 from validate_review_record import CHECKS, RecordError, load_record, validate
 
 
@@ -56,7 +59,8 @@ class ManageRecordTests(unittest.TestCase):
                        "risk_inventory": no_risk_inventory(name)},
                    "shared_state_context": {
                        "status": "inspected", "evidence": [name + ":1"],
-                       "state_group_ids": [], "no_state_reason": "No shared mutable objects"}}
+                       "state_group_ids": [], "no_state_reason": "No shared mutable objects"},
+                   "standards_review": standards_review(name)}
             for name in ("main.c", "helper.c")}}
 
     def test_risk_discovery_recovery_and_invalidation_preserve_site_links(self):
@@ -135,6 +139,79 @@ class ManageRecordTests(unittest.TestCase):
         with self.assertRaisesRegex(RecordError, "Initial pass incomplete"):
             validate(record, issues, "initial")
 
+    def test_legacy_standards_review_reopens_without_repeating_initial_analysis(self):
+        payload = self.complete_files()
+        payload.update(inventory_reconciled=True,
+                       validation={"status": "unavailable", "details": "No target compiler"})
+        record, issues, _ = self.update(payload)
+        record["file_checks"]["main.c"].pop("standards_review")
+        work = working_set(record, issues)
+        self.assertEqual(work["task_count"], 1)
+        self.assertEqual(work["tasks"][0]["id"], "main.c")
+        self.assertEqual(work["coverage"]["completed"], 2)
+        validate(record, issues, "initial")
+        with self.assertRaisesRegex(RecordError, "Standards review incomplete"):
+            validate(record, issues, "integration")
+        updated, latest, _ = apply_update(record, issues, {})
+        self.assertEqual(updated["file_checks"]["main.c"]["standards_review"]["status"],
+                         "pending")
+        self.assertEqual(updated["file_checks"]["main.c"]["functional_paths"]["status"],
+                         "inspected")
+        with self.assertRaisesRegex(RecordError, "explicit rule_checks snapshot"):
+            apply_update(updated, latest, {"file_checks": {"main.c": {
+                "standards_review": {"status": "complete"}}}})
+        review = standards_review("main.c")
+        with self.assertRaisesRegex(RecordError, "tool-maintained"):
+            apply_update(updated, latest, {"file_checks": {"main.c": {
+                "standards_review": {**review, "source_identity": "fabricated"}}}})
+        updated, latest, _ = apply_update(updated, latest, {
+            "file_checks": {"main.c": {"standards_review": review}}})
+        self.assertEqual(working_set(updated, latest)["task_count"], 0)
+        validate(updated, latest, "integration")
+
+    def test_standards_reuses_catalog_and_invalidates_changed_rule_contracts(self):
+        payload = self.complete_files()
+        review = payload["file_checks"]["main.c"]["standards_review"]
+        review["rule_checks"][0].update(evidence=["@E001"], dependencies=["module.h"])
+        payload["evidence_catalog"] = {
+            "E001": {"summary": "Reviewed source naming", "evidence": ["main.c:1"]}}
+        record, issues, _ = self.update(payload)
+        saved = record["file_checks"]["main.c"]["standards_review"]
+        self.assertEqual(saved["source_identity"], record["file_checks"]["main.c"]["identity"])
+        value = query(self.path, record, issues, "file", "main.c")
+        self.assertIn("E001", value["evidence_catalog"])
+        record, _, _ = self.update({
+            "evidence_catalog": {
+                "E001": {"summary": "Naming convention changed", "evidence": ["main.c:1"]}},
+            "reason": "Recheck the documented naming exception"})
+        self.assertEqual(record["file_checks"]["main.c"]["standards_review"]["status"],
+                         "pending")
+        self.assertEqual(record["file_checks"]["helper.c"]["standards_review"]["status"],
+                         "complete")
+        self.update({"file_checks": {"main.c": {"standards_review": review}}})
+        (self.repository / "module.h").write_text("long helper(void);\n")
+        record, _, _ = self.update({})
+        self.assertEqual(record["file_checks"]["main.c"]["standards_review"]["status"],
+                         "pending")
+
+    def test_selective_invalidation_cannot_reuse_a_changed_standards_contract(self):
+        payload = self.complete_files()
+        payload.update(inventory_reconciled=True,
+                       validation={"status": "unavailable", "details": "No target compiler"})
+        payload["file_checks"]["main.c"]["standards_review"]["rule_checks"][0][
+            "dependencies"] = ["module.h"]
+        self.update(payload)
+        (self.repository / "module.h").write_text("long helper(void);\n")
+        record, issues, _ = self.update({"invalidate_sections": ["issues"]})
+        self.assertEqual(record["file_checks"]["main.c"]["functional_paths"]["status"],
+                         "inspected")
+        self.assertEqual(record["file_checks"]["main.c"]["standards_review"]["status"],
+                         "pending")
+        self.assertEqual(record["file_checks"]["helper.c"]["standards_review"]["status"],
+                         "complete")
+        with self.assertRaisesRegex(RecordError, "Standards review incomplete"):
+            validate(record, issues, "integration")
+
     def test_full_file_review_uses_shared_gates_and_report_continuation(self):
         manifest = deepcopy(self.manifest)
         manifest["source"].update(review_kind="file", module="main.c")
@@ -191,6 +268,8 @@ class ManageRecordTests(unittest.TestCase):
         _, saved, latest = load_record(path)
         validate(saved, latest, "final")
         self.assertEqual(saved["report_file"], record["report_file"])
+        self.assertNotIn(b"\r\n", report_path.read_bytes())
+        self.assertEqual(digest(report_path.read_bytes()), saved["report"]["content_sha"])
 
     def test_file_review_rejects_directory_and_sibling_targets(self):
         for target, files, message in (
@@ -345,6 +424,10 @@ class ManageRecordTests(unittest.TestCase):
                          "pending")
         risk = record["file_checks"]["main.c"]["functional_paths"]["risk_inventory"]
         self.assertTrue(all(entry["status"] == "pending" for entry in risk.values()))
+        self.assertEqual(record["file_checks"]["main.c"]["standards_review"]["status"],
+                         "pending")
+        self.assertEqual(record["file_checks"]["helper.c"]["standards_review"]["status"],
+                         "complete")
         record, issues, _ = self.update({
             "invalidate": ["main.c"], "reason": "Source changed; re-read main.c"})
         self.assertEqual(record["file_checks"]["main.c"]["functional_paths"]["status"], "pending")
@@ -419,6 +502,39 @@ class ManageRecordTests(unittest.TestCase):
         self.assertEqual(failed.stdout, "")
         self.assertIn("Unknown issue", failed.stderr)
 
+    def test_cli_handles_unicode_paths_and_redirected_utf8_input_output(self):
+        name = "\u5165\u53e3 \u6587\u4ef6.c"
+        (self.repository / name).write_bytes(b"int main(void) { return 0; }\n")
+        manifest = deepcopy(self.manifest)
+        manifest["source"].update(review_kind="file", module=name)
+        manifest["files"] = [{"path": name, "status": "in_scope"}]
+        path = self.repository.parent / "\u4f1a\u8bdd \u53f0\u8d26" / "review.json"
+        initialize(path, manifest)
+        step = "\u6838\u5bf9\u8c03\u7528\u65b9"
+        environment = {**os.environ, "PYTHONIOENCODING": "ascii"}
+        script = Path(__file__).with_name("manage_review_record.py")
+        result = subprocess.run(
+            [sys.executable, str(script), "update", str(path)],
+            input=json.dumps({"progress": {"next_step": step}}, ensure_ascii=False),
+            capture_output=True, encoding="utf-8", env=environment)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["next_file"], name)
+        _, record, _ = load_record(path)
+        self.assertEqual(record["progress"]["next_step"], step)
+
+    def test_cli_accepts_utf8_bom_in_payload_file_and_stdin(self):
+        payload = json.dumps({"progress": {"next_step": "\u6838\u5bf9\u6765\u6e90"}},
+                             ensure_ascii=False).encode("utf-8-sig")
+        filename = self.path.parent / "delta.json"
+        filename.write_bytes(payload)
+        command = [sys.executable, str(Path(__file__).with_name("manage_review_record.py")),
+                   "update", str(self.path)]
+        for args, content in ((["--input", str(filename)], None), ([], payload)):
+            with self.subTest(args=args):
+                result = subprocess.run(command + args, input=content, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8"))
+                self.assertEqual(json.loads(result.stdout)["pending_files"], 2)
+
     def test_write_summaries_do_not_dump_remaining_files(self):
         _, _, result = self.update({})
         self.assertNotIn("remaining_files", result)
@@ -461,7 +577,7 @@ class ManageRecordTests(unittest.TestCase):
 
     def test_skill_is_routed_and_keeps_scope_failure_contracts(self):
         skill = Path(__file__).resolve().parents[1]
-        content = (skill / "SKILL.md").read_text()
+        content = (skill / "SKILL.md").read_text(encoding="utf-8")
         self.assertLessEqual(len(content.splitlines()), 500)
         self.assertIn("未提供有效的 Git diff，请先暂存变更或指定一个 Git commit。", content)
         self.assertIn("diagnostic.stage", content)
@@ -499,7 +615,12 @@ class ManageRecordTests(unittest.TestCase):
     def test_symlink_sources_cannot_escape_repository(self):
         outside = self.repository.parent / "outside.c"
         outside.write_text("int outside;\n")
-        (self.repository / "escape.c").symlink_to(outside)
+        try:
+            (self.repository / "escape.c").symlink_to(outside)
+        except OSError as error:
+            if sys.platform == "win32" and error.winerror == 1314:
+                self.skipTest("Windows symlink creation requires Developer Mode or privilege")
+            raise
         manifest = deepcopy(self.manifest)
         manifest["files"][0]["path"] = "escape.c"
         with self.assertRaisesRegex(RecordError, "outside repository"):

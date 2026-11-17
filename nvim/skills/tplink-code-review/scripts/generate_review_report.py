@@ -5,14 +5,13 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import sys
-import tempfile
 
+from review_platform import atomic_write, configure_stdio, record_lock
 from validate_review_record import (
-    RecordError, SEVERITIES, load_record, require, text, validate,
+    RecordError, SEVERITIES, load_record, require, text, validate, validate_record_location,
 )
 from discover_risk_sites import verify_sources
 
@@ -66,6 +65,7 @@ def render(record, issues, partial=False):
     lines += ["", f"评审范围：{scope}发现 {record['inventory']['discovered']} 个{file_label}，"
               f"纳入 {summary['total']} 个，排除 {record['inventory']['excluded']} 个；"
               f"已逐文件初审 {summary['completed']}/{summary['total']} 个{file_label}；"
+              f"规范检查闭环 {summary['standards_completed']}/{summary['standards_total']}；"
               f"跨文件追踪 {len(record['traces']) - len(unresolved)}/{len(record['traces'])}；"
               f"已登记共享状态组闭环 {summary['state_completed']}/{summary['state_total']}；"
               f"风险调用点清单 {summary['risk_inventory_completed']}/"
@@ -87,9 +87,11 @@ def render(record, issues, partial=False):
         added = [f"{item['id']} {item['summary']}" for item in findings if item["id"] not in prior_ids]
         lines.append("本次新增：" + ("；".join(added) if added else "无。"))
     if partial:
-        pending = (summary["remaining_files"] + unresolved + summary["remaining_state_groups"]
+        pending = (summary["remaining_files"] + summary["remaining_standards_files"]
+                   + unresolved + summary["remaining_state_groups"]
                    + summary["remaining_prior_findings"]) + [
             key for key, issue in issues.items() if issue["status"] in ("pending", "blocked")]
+        pending = list(dict.fromkeys(pending))
         lines.append("待续范围：" + ("、".join(pending) or "见记录中的阻塞项"))
     return "\n".join(lines) + "\n"
 
@@ -117,56 +119,42 @@ def report_destination(record):
     return destination
 
 
-def atomic_write(path, content):
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
-                                         delete=False) as handle:
-            temporary = Path(handle.name)
-            handle.write(content)
-            handle.flush()
-            os.fsync(handle.fileno())
-        # Refuse to replace a target that became a symlink between check and write.
-        if path.is_symlink():
-            raise ValueError("Report destination became a symlink before write")
-        os.replace(temporary, path)
-    finally:
-        if temporary is not None and temporary.exists():
-            temporary.unlink()
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("record", type=Path)
     parser.add_argument("--partial", action="store_true")
     args = parser.parse_args()
     try:
-        path, record, issues = load_record(args.record)
-        if not args.partial:
-            verify_sources(record)
-        body = render(record, issues, args.partial)
-        footer = (f"续接记录：{path}；下一项检查：{record['progress']['next_step']}\n"
-                  if args.partial else f"会话记录：{path}\n")
-        report = body + footer
-        content_sha = hashlib.sha256(report.encode("utf-8")).hexdigest()
-        prior = record.get("report", {})
-        destination = report_destination(record)
-        already = (destination.is_file()
-                   and prior.get("content_sha") == content_sha
-                   and prior.get("state") == ("partial" if args.partial else "complete")
-                   and destination.read_text(encoding="utf-8") == report)
-        record["report"] = {
-            "content_sha": content_sha,
-            "generated_at": datetime.now(timezone.utc).isoformat(),
-            "state": "partial" if args.partial else "complete",
-        }
-        atomic_write(path, json.dumps(record, ensure_ascii=False, indent=2) + "\n")
-        _, saved, saved_issues = load_record(path)
-        validate(saved, saved_issues, "progress" if args.partial else "final")
-        if not already:
-            atomic_write(destination, report)
-            require(destination.read_text(encoding="utf-8") == report,
-                    "Saved report read-back mismatch")
+        path = args.record.resolve()
+        validate_record_location(path, json.loads(path.read_text(encoding="utf-8")))
+        with record_lock(path.with_name("record.lock")):
+            path, record, issues = load_record(path)
+            if not args.partial:
+                verify_sources(record)
+            body = render(record, issues, args.partial)
+            footer = (f"续接记录：{path}；下一项检查：{record['progress']['next_step']}\n"
+                      if args.partial else f"会话记录：{path}\n")
+            report = body + footer
+            content_sha = hashlib.sha256(report.encode("utf-8")).hexdigest()
+            prior = record.get("report", {})
+            destination = report_destination(record)
+            already = (destination.is_file()
+                       and prior.get("content_sha") == content_sha
+                       and prior.get("state") == ("partial" if args.partial else "complete")
+                       and destination.read_text(encoding="utf-8") == report)
+            record["report"] = {
+                "content_sha": content_sha,
+                "generated_at": datetime.now(timezone.utc).isoformat(),
+                "state": "partial" if args.partial else "complete",
+            }
+            atomic_write(path, (json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+                         .encode("utf-8"))
+            _, saved, saved_issues = load_record(path)
+            validate(saved, saved_issues, "progress" if args.partial else "final")
+            if not already:
+                atomic_write(destination, report.encode("utf-8"))
+                require(destination.read_text(encoding="utf-8") == report,
+                        "Saved report read-back mismatch")
     except (OSError, ValueError, TypeError, KeyError) as error:
         print(f"Report generation refused: {error}", file=sys.stderr)
         return 1
@@ -177,4 +165,5 @@ def main():
 
 
 if __name__ == "__main__":
+    configure_stdio()
     sys.exit(main())

@@ -57,6 +57,9 @@ Successful CLI validation returns counts and the next file, not whole remaining
 lists. The default failure output is JSON on stderr, a nonzero exit, and the
 specific failed gate condition. For incomplete file/state/trace/issue lists,
 `gap` supplies its kind, total, current IDs and `next_offset` (five IDs/page).
+Incomplete standards coverage uses file IDs and `kind: file`, independently of
+the four initial checks. Inspect `get --kind file --id <path>` for its
+`standards_review` rules, source binding and evidence.
 Use `manage_review_record.py get --kind <kind> --id <id>` to inspect one item;
 re-run the gate after fixing it to expose the next condition. Structural errors
 name the field/link needing repair; do not relabel or skip records to pass.

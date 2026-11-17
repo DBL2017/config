@@ -6,7 +6,8 @@
 
 - Gerrit 评审需要 Python 3.8+、HTTPS 访问及下方 HTTP 凭据；不使用 SSH。
 - 本地 Git diff 或 commit 评审需要 Git。
-- 完整文件和模块评审共用完整源码流程，记录工具需要 POSIX 环境和 Python 3。
+- 完整文件和模块评审共用完整源码流程，记录工具支持 POSIX 和原生 Windows，需要 Python 3.8+，无第三方 Python 依赖。
+- 使用分页源码搜索脚本时，还需确保 `rg` 在 `PATH` 中；不可用时使用运行时的内置搜索。
 - 评审 Gerrit 前，先登录 [Gerrit HTTP Credentials](https://gerrit.hn.tp-link.com/settings/#HTTPCredentials) 页面生成 HTTP Token。
 
 使用页面显示的 HTTP 用户名和生成的 HTTP TOKEN，在启动 Copilot 的环境中设置：
@@ -16,7 +17,33 @@ export GERRIT_AUTH_NAME='你的 HTTP 用户名'
 export GERRIT_AUTH_TOKEN='你的 HTTP TOKEN'
 ```
 
+原生 Windows 使用 PowerShell；下面的值仅为占位符，不要把真实 Token 写进脚本：
+
+```powershell
+$env:GERRIT_AUTH_NAME = '<HTTP 用户名>'
+$env:GERRIT_AUTH_TOKEN = '<HTTP Token>'
+$env:PYTHONUTF8 = '1'
+$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+```
+
 设置变量后再启动 Copilot；如果 Copilot 已运行，需重启以继承新环境。不要将 Token 提交到仓库或写入日志。
+
+### Windows 运行约定
+
+命令示例中的 `python3` 在 Windows 换为 `py -3` 或实际可用的 Python 3。
+含空格或中文的路径加引号，不照搬 Bash 的反斜杠续行。脚本统一使用 UTF-8；
+台账输入 JSON 可带 UTF-8 BOM，不接受 PowerShell 旧版默认生成的 UTF-16 文件。
+
+会话台账和 Gerrit 产物使用本地支持 ACL 的存储（如 NTFS），不放在 FAT、
+网络共享或 Windows/WSL 混用的目录。新建私有目录在写入产物前关闭 ACL 继承，
+仅授予当前进程用户及 SYSTEM 完全控制，子目录和文件继承该限制；设置失败立即停止。
+最终评审报告仍写到评审开始时的工作目录，遵循该目录权限。
+
+Windows 台账读取和写入均加互斥字节锁；锁获取失败会明确报错，不无锁继续。
+文件保留刷新、同目录原子替换及事务恢复机制。Windows 更新时会提示：
+支持进程中断后的事务恢复，但不承诺与 POSIX 目录 `fsync` 等价的断电持久性；
+若必须保留该保证，应使用 POSIX 环境。详细命令见
+[`references/record-tools.md`](references/record-tools.md)。
 
 ## 使用方式
 
@@ -127,13 +154,17 @@ Gerrit 评论。
      初审要求四类调用点发现工作都有证据；集成要求登记的调用点逐项闭环。
      共享状态闭环或整段源码标记“已检查”不能替代边界/输入检查。
      报告分别给出风险清单和已登记调用点的完成数，不把计数当作绝对无遗漏证明。
+     每个目标另有绑定源码哈希的规范检查记录，登记适用规则、证据、豁免和发现，
+     即使已有功能缺陷也不能跳过；缺失或过期时阻止完成，不影响四维初审计数。
+     规范检查复用已验证的字符串、资源和并发证据，不重复整套功能分析。
 
 若关键上下文不可获取或评审证据尚未闭环，Skill 会说明具体限制，不把未完成
 的检查描述为通过。各阶段的详细门禁、记录方式和输出约定见
 [`SKILL.md`](SKILL.md) 及其中引用的 `references/` 文档。
 调用点发现和证据字段见
 [`references/input-boundary-review.md`](references/input-boundary-review.md)。
-旧 v3 台账仍可读取和续评，但缺少调用点清单时须补审后才能通过完成门禁。
+旧 v3 台账仍可读取和续评，但缺少调用点清单或逐文件规范记录时须补审后才能
+通过相应门禁；缺少规范记录不会撤销已完成的功能初审。
 调用点现在绑定源码表达式及内容哈希，不接受“剩余操作”或整文件范围代替；
 每个适用的边界、错误、清理及调用方场景分别处置。容量、扫描宽度和生产者
 约束需要结构化证据，不能仅写“内部输入安全”。提供旧报告时逐项保留、合并、

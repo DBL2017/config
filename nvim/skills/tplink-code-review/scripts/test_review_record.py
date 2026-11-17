@@ -22,6 +22,20 @@ def no_risk_inventory(path):
     } for category in RISK_CHECKS}
 
 
+def standards_review(path, identity=None):
+    review = {
+        "status": "complete",
+        "rule_checks": [{
+            "rule_basis": ["TPL-C-NAME-005 (\u00a73.2)"],
+            "disposition": "satisfied", "evidence": [path + ":1"],
+            "reason": "Synthetic function and variable names follow snake_case",
+        }],
+    }
+    if identity is not None:
+        review["source_identity"] = identity
+    return review
+
+
 def materialize_source(record, root):
     root = Path(root)
     root.mkdir(exist_ok=True)
@@ -33,6 +47,8 @@ def materialize_source(record, root):
         target.write_bytes(content)
         check["identity"] = sha(content)
         check["functional_paths"]["candidate_scan"] = discover(content, path)
+        if "standards_review" in check:
+            check["standards_review"]["source_identity"] = check["identity"]
     return record
 
 
@@ -40,7 +56,8 @@ def record_for(count=1, completed=1):
     paths = [f"src/file{i}.c" for i in range(count)]
     return {
         "schema_version": 3,
-        "source": {"repository": "/reviewed-repository", "module": "example",
+        "source": {"repository": str(Path(tempfile.gettempdir()) / "reviewed-repository"),
+                   "module": "example",
                    "identity": "test snapshot", "spec_available": False},
         "inventory": {"reconciled": True, "discovered": count, "in_scope": count,
                       "excluded": 0, "files": [
@@ -59,7 +76,8 @@ def record_for(count=1, completed=1):
             "shared_state_context": {
                 "status": "inspected" if i < completed else "pending",
                 "evidence": [f"{path}:1-10"] if i < completed else [],
-                "state_group_ids": [], "no_state_reason": "No mutable state in test file"}}
+                "state_group_ids": [], "no_state_reason": "No mutable state in test file"},
+            "standards_review": standards_review(path, "test hash")}
             for i, path in enumerate(paths)},
         "state_groups": [],
         "traces": [], "validation": {"status": "unavailable", "details": "test only"},
@@ -162,6 +180,89 @@ def risk_record(category="string_boundary", status="verified"):
 
 
 class ReviewRecordTests(unittest.TestCase):
+    def test_standards_review_blocks_completion_not_initial_coverage(self):
+        record = record_for()
+        record["file_checks"]["src/file0.c"].pop("standards_review")
+        summary = validate(record, {}, "initial")
+        self.assertEqual(summary["completed"], 1)
+        self.assertEqual(summary["standards_completed"], 0)
+        self.assertEqual(summary["derived_phase"], "integrating")
+        for gate in ("integration", "final"):
+            with self.subTest(gate=gate), self.assertRaisesRegex(
+                    RecordError, "Standards review incomplete"):
+                validate(record, {"R001": issue()}, gate)
+        with self.assertRaisesRegex(RecordError, "Standards review incomplete"):
+            render(record, {})
+        record["progress"]["interruption"] = "User requested pause"
+        report = render(record, {}, partial=True)
+        self.assertIn("规范检查闭环 0/1", report)
+        self.assertIn("待续范围：src/file0.c", report)
+
+    def test_standards_review_requires_current_source_and_evidenced_rules(self):
+        path = "src/file0.c"
+        cases = [
+            ({"rule_checks": []}, "needs rule_checks"),
+            ({"rule_checks": [{"rule_basis": ["TPL-C-UNKNOWN-999 (\u00a73.2)"],
+                              "disposition": "satisfied", "evidence": [path + ":1"],
+                              "reason": "Claimed checked"}]}, "unknown TP-LINK rule"),
+            ({"rule_checks": [{"rule_basis": ["TPL-C-NAME-005"],
+                              "disposition": "satisfied", "evidence": [path + ":1"],
+                              "reason": "Claimed checked"}]}, "lacks"),
+        ]
+        for delta, error in cases:
+            with self.subTest(delta=delta):
+                record = record_for()
+                record["file_checks"][path]["standards_review"].update(delta)
+                with self.assertRaisesRegex(RecordError, error):
+                    validate(record, {})
+        for field, value in (("evidence", []), ("evidence", ["Checked all rules"]),
+                             ("reason", ""), ("dependencies", ["unknown-trace"])):
+            with self.subTest(field=field, value=value):
+                record = record_for()
+                rule = record["file_checks"][path]["standards_review"]["rule_checks"][0]
+                rule[field] = value
+                with self.assertRaises(RecordError):
+                    validate(record, {})
+        record = record_for()
+        record["file_checks"][path]["standards_review"]["source_identity"] = "old source"
+        self.assertEqual(validate(record, {})["remaining_standards_files"], [path])
+        with self.assertRaisesRegex(RecordError, "Standards review incomplete"):
+            render(record, {})
+
+    def test_standards_findings_are_linked_even_with_functional_findings(self):
+        record = record_for()
+        review = record["file_checks"]["src/file0.c"]["standards_review"]
+        rule = review["rule_checks"][0]
+        rule.update(disposition="finding", issue_ids=["R002"],
+                    reason="Identifier violates the selected naming rule")
+        low = {**issue(), "id": "R002", "severity": "Low",
+               "rule_basis": rule["rule_basis"],
+               "claim": {"level": "standards", "evidence": ["src/file0.c:3"]}}
+        findings = {"R001": issue(), "R002": low}
+        report = render(record, findings)
+        self.assertIn("- [High]", report)
+        self.assertIn("- [Low]", report)
+        with self.assertRaisesRegex(RecordError, "linked issues"):
+            validate(record, {"R001": issue()})
+        findings["R002"] = {**low, "status": "pending"}
+        with self.assertRaisesRegex(RecordError, "confirmed issues"):
+            validate(record, findings)
+        rule.update(disposition="exempt", issue_ids=[],
+                    reason="Documented local convention takes precedence")
+        record["report_map"] = {}
+        validate(record, {"R001": issue()})
+
+    def test_inapplicable_standards_need_a_source_bound_explanation(self):
+        record = record_for()
+        path = "src/file0.c"
+        review = record["file_checks"][path]["standards_review"]
+        review.update(status="not_applicable", rule_checks=[],
+                      reason="Synthetic target has no applicable rules", evidence=[path + ":1"])
+        validate(record, {}, "integration")
+        review.pop("evidence")
+        with self.assertRaisesRegex(RecordError, "source evidence"):
+            validate(record, {})
+
     def test_risk_discovery_required_even_with_four_checks_inspected(self):
         record = record_for()
         check = record["file_checks"]["src/file0.c"]["functional_paths"]
@@ -620,9 +721,16 @@ class ReviewRecordTests(unittest.TestCase):
             path.with_name("issues.jsonl").write_text("", encoding="utf-8")
             script = Path(__file__).with_name("generate_review_report.py")
             report_path = path.parent / "2020-01-02-example-评审报告-v1.md"
-            report_path.symlink_to(path)
             original = None
             for filename in ("../2020-01-02-example-评审报告-v1.md", report_path.name):
+                if filename == report_path.name:
+                    try:
+                        report_path.symlink_to(path)
+                    except OSError as error:
+                        if sys.platform == "win32" and error.winerror == 1314:
+                            self.skipTest(
+                                "Windows symlink creation requires Developer Mode or privilege")
+                        raise
                 record = record_for()
                 record["report_file"] = filename
                 original = json.dumps(record)

@@ -2,7 +2,7 @@
 
 Apply to full-file and current-module reviews through the same pipeline.
 Do not apply to selections, excerpts, diffs or revision reviews.
-This reference owns stage gates and persistence policy. Record commands live in
+This reference owns stage gates, continuation and delivery. Record operations live in
 `record-tools.md`; consult `review-record-format.md` only for unfamiliar fields,
 manual repair or migration. Read `concurrency-review.md` for shared-state or
 asynchronous reasoning, not as a second completion checklist.
@@ -62,7 +62,8 @@ allocation findings cannot close synchronization. An initial inspected state
 check means discovery/handoff only. Empty inventories need evidenced no-state
 reasons, not omitted groups.
 
-Save after each file; read back through the validated scoped query. Run:
+Save after each file under the transaction/read-back policy in `record-tools.md`.
+At the phase boundary, run `resume`, then:
 
 ```sh
 python3 <skill-dir>/scripts/validate_review_record.py <review.json> --gate initial
@@ -94,9 +95,35 @@ checks, proofs and issue dispositions, including previously dismissed concerns.
 Use explicit dependency IDs and evidence catalog references so the tools can
 invalidate linked work instead of restarting unaffected files.
 
+Before running the integration gate, perform a separate standards sweep over
+every in-scope target file, even when functional defects are already confirmed.
+Check applicable identifiers and naming rules, control statements, macros,
+strings, resource handling and other explicit project/TP-LINK requirements.
+Persist `file_checks[path].standards_review` with the applicable rule citations,
+source evidence and each rule's satisfied/finding/exempt/not-applicable
+disposition. Explain exemptions and applicability decisions rather than
+checking only rules with findings. Its source hash is bound by the record tool;
+the field schema is in `review-record-format.md`, and update examples are in
+`record-tools.md`. A bare completion flag is insufficient.
+
+This is an independent standards perspective, not a second functional audit.
+Reuse current catalog evidence with `@E...` and record trace/state IDs or tracked
+supporting files as dependencies. Existing resource, string and concurrency
+proofs need not be retraced solely for this sweep. Verify new rules and gaps;
+repeat analysis only when source, contracts or recorded dependencies invalidate
+the reused evidence.
+
+Register each confirmed actionable standards issue in the normal issue ledger
+with its stable rule citation and lowest supported severity; do not omit a
+verified Low finding merely because it has no runtime impact. If this sweep
+changes an issue or trace, persist the linked changes as one logical transaction.
+Missing or pending standards coverage does not reopen initial discovery, but
+prevents integration/final completion, including for older version-3 records.
+
 ```sh
 python3 <skill-dir>/scripts/validate_review_record.py <review.json> --gate integration
 python3 <skill-dir>/scripts/generate_review_report.py <review.json>
+python3 <skill-dir>/scripts/validate_review_record.py <review.json> --gate final
 ```
 
 Integration requires complete initial coverage, reconciled inventory, resolved
@@ -104,8 +131,17 @@ material traces/issues/state groups, and recorded validation outcomes/limitation
 Risk sites must also have category-specific proofs or evidenced build/path
 exclusions, with confirmed defects linked to issues. Shared-state closure
 cannot close an independent string, parser or input-contract concern.
+Inspect `validation` separately from `resume.task_count`: its status must be
+`executed`, `unavailable`, `unsafe` or `not_applicable`, with specific details.
 Unavailable tools alone do not block static review; unresolved material questions
 do. Several serious findings, elapsed effort or a batch boundary are not exits.
+
+Passing the initial gate is never a completion status. A full-source review is
+complete only after integration passes, the report generator succeeds, and the
+final gate passes. If any command fails or its result is ambiguous, read back
+the record and resolve the discrepancy; do not issue a completed conclusion
+from stale chat context. For an actual interruption, follow §5 and deliver only
+the generated partial-report path and status in chat.
 
 The generator builds the confirmed-issue/report bijection, saves the record,
 reads back and validates the final gate, then atomically writes and reads back
@@ -126,14 +162,20 @@ continue, not hand-write a substitute complete report.
 ## 4. Durable updates and recovery
 
 `review.json` and adjacent append-only `issues.jsonl` are authoritative, not chat
-or database-only summaries. Keep one writer, including report generation; do not
-let agents update concurrently. Tools maintain complete issue event snapshots,
-consecutive sequence numbers, flushes, atomic record replacement and read-back.
-Use their compact results rather than dumping both files into model context.
-Store facts/locations, not source bodies, credentials or private reasoning.
+or database-only summaries. `record-tools.md` owns logical transaction batching,
+single-writer coordination, successful-update confirmation, conditional read-back,
+recovery and Windows command rules. Apply that protocol instead of adding
+queries after every successful update. Store facts/locations, not source bodies,
+credentials or private reasoning.
 
-After compaction/continuation, run the record tool's `resume`: it loads and
-validates both complete files internally and emits a bounded working set.
+At phase transitions and after compaction/continuation, run the record tool's
+`resume`: it loads and validates both complete files internally and emits a
+bounded working set. Check the expected source/scope and `resume_allowed: true`.
+Before finalization, also require `task_count: 0`; this does not certify inventory
+reconciliation or the separate `validation` outcome. Integration remains the
+completion gate for those conditions.
+Unfinished standards coverage appears as a file task without changing the
+four-dimensional initial-coverage count; inspect its `standards_review` object.
 Verify scope/variants, reconcile new/removed files against build inputs and
 check source changes before continuing the first unfinished task. Query related
 IDs only as needed. Changed files and supporting contracts invalidate dependent

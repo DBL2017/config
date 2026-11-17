@@ -1,6 +1,6 @@
 # Incremental full-source record tools
 
-Use Python 3 on POSIX (`flock`), no third-party dependencies. Record commands
+Use Python 3.8+ on POSIX or native Windows, no third-party dependencies. Record commands
 operate only on session files and read selected current source for hashes;
 the report generator writes Markdown to the review's working directory.
 Neither executes or edits reviewed code.
@@ -11,6 +11,57 @@ Use a unique, initially nonexistent review directory outside the repository.
 All examples use absolute `<record>` and `<skill-dir>` paths. Supply JSON through
 stdin or `--input <session-payload.json>`; do not put payloads in the repository.
 One writer owns updates and report generation. Do not run these concurrently.
+
+## Contents
+
+- [Platform and storage](#platform-and-storage)
+- [Initialize](#initialize)
+- [Update only changed facts](#update-only-changed-facts)
+- [Record standards coverage](#record-standards-coverage)
+- [Reuse and invalidate evidence](#reuse-and-invalidate-evidence)
+- [Resume and query a bounded working set](#resume-and-query-a-bounded-working-set)
+- [Recover interrupted writes](#recover-interrupted-writes)
+
+## Platform and storage
+
+POSIX examples use `python3`. On Windows use `py -3` or the available Python 3
+executable, quote paths and run each command on one line in PowerShell:
+
+```powershell
+py -3 "<skill-dir>\scripts\manage_review_record.py" init "<record>" --input "<manifest>"
+py -3 "<skill-dir>\scripts\manage_review_record.py" update "<record>" --input "<delta>"
+py -3 "<skill-dir>\scripts\manage_review_record.py" resume "<record>"
+py -3 "<skill-dir>\scripts\generate_review_report.py" "<record>" --partial
+```
+
+The last command still requires a recorded interruption, as described below.
+Use UTF-8 JSON files (`--input` accepts a UTF-8 BOM), not UTF-16 files produced by
+older PowerShell defaults. CLI streams are UTF-8; generated records and reports
+use UTF-8 without a BOM and LF newlines. For PowerShell native-command pipes set
+`$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)`.
+In Windows manifests, absolute paths may use `C:/work/project`; keep source
+inventory paths repository-relative with `/`, for example `src/module/main.c`.
+Preserve the record's original platform and source paths during continuations.
+
+Store records on a local filesystem, with ACL support such as NTFS on Windows;
+do not use network shares or share a live record between Windows and WSL.
+New session directories are private before snapshots or records are written:
+POSIX uses mode 0700; Windows installs a protected inheritable DACL granting
+only the current process user and SYSTEM full control. ACL failures are errors.
+Reports retain their prescribed working-directory destination and inherit its
+permissions rather than changing the reviewed repository's directory permissions.
+
+POSIX readers use shared `flock`; writers and report generation take exclusive
+locks. Windows serializes both reads and writes with a first-byte `msvcrt` lock.
+The Windows CRT retries contention for a bounded period (about ten seconds);
+failure is an error, never permission to proceed unlocked. Locks are released on
+close/process exit. Do not delete `record.lock` to break contention.
+
+Both platforms flush file data and close same-directory temporary files before
+`os.replace`. POSIX additionally syncs the transaction directory before replay.
+Windows emits a `RuntimeWarning` on stderr for this unsupported directory-sync
+step: transaction recovery covers process interruption, not POSIX-equivalent
+power-loss durability. Use POSIX if that stronger guarantee is required.
 
 ## Initialize
 
@@ -45,6 +96,8 @@ or that any file has been inspected. Existing review directories are not overwri
 Each file starts with four pending risk categories inside
 `functional_paths.risk_inventory`; inspecting a file does not automatically
 complete their discovery or their linked call-site proofs.
+It also starts with pending `standards_review`; this independent completion
+check does not add a fifth initial-coverage dimension.
 The initializer also extracts tool-owned `functional_paths.candidate_scan`.
 Do not include that field in update deltas. Known candidates use `candidate_id`;
 manual wrappers use an exact `manual_anchor` obtained with
@@ -88,7 +141,12 @@ reference instead; do not fabricate hashes to satisfy this initializer.
 python3 <skill-dir>/scripts/manage_review_record.py update <record> --input <delta>
 ```
 
-One payload may update linked files, traces, state groups and issues together:
+Batch one logical transaction per update. Keep reciprocal issue/trace,
+file/state-group, risk-inventory/site and standards/finding links and other
+dependent changes in the same payload; split unrelated facts only when each
+update remains valid.
+On Windows, prefer one record operation per terminal call, not smaller payloads
+that temporarily break those links. One payload can update all linked sections:
 
 ```json
 {
@@ -141,11 +199,58 @@ close each site's proof or exclusion before integration. Read
 `input-boundary-review.md` for exact category names, statuses and proof fields.
 Use `get --kind trace --id <id>` for a site; there is no separate risk ledger.
 
+### Record standards coverage
+
+Update `file_checks[path].standards_review` independently from the four initial
+checks. Submit the full `rule_checks` list when marking it complete, for example:
+
+```json
+{
+  "file_checks": {
+    "src/module/main.c": {
+      "standards_review": {
+        "status": "complete",
+        "rule_checks": [{
+          "rule_basis": ["TPL-C-NAME-005 (§3.2)"],
+          "disposition": "satisfied",
+          "evidence": ["src/module/main.c:10-80"],
+          "reason": "Reviewed identifiers follow the applicable naming convention",
+          "dependencies": ["src/module/module.h"]
+        }]
+      }
+    }
+  }
+}
+```
+
+Replace this example with actual full-target coverage of applicable rules,
+including explicit exemptions and rule-level non-applicability. Reuse verified
+catalog evidence (`@E001`) or trace/state IDs in `dependencies`; do not duplicate
+the underlying analysis. Dependencies must identify tracked files or existing
+evidence/record IDs. Findings link confirmed issues through `issue_ids`;
+reopening/merging them requires a coherent standards update too.
+
+The tool owns `standards_review.source_identity`; do not supply it in deltas.
+Closing a review requires an explicit rule snapshot, not just `status: complete`.
+`not_applicable` requires empty `rule_checks`, actual source `evidence` and a
+specific `reason`. Missing fields in old records are pending, not automatically
+approved: `resume` queues the target, and `update` initializes the missing field
+without discarding its completed functional analysis.
+
+### Other updates and read-back
+
 Other fields: `state_groups` (see schema section Shared-state evidence),
 `validation`, `limitations`, and `inventory_reconciled` (explicit boolean after
 build reconciliation). Updating always clears the stale report mapping; generate
 the report again. Initial inventory/scope edits require evidenced manual migration
 or repair under the schema reference, not a silent count adjustment.
+
+A zero exit status with the complete update summary confirms persistence:
+the tool already reads back and validates the saved record and journal.
+Do not add `resume/get` after every successful update. Use `resume` at phase
+transitions or after continuation, and scoped `get` for facts not returned.
+After a failed/ambiguous command or stale counts, recover any unfinished
+transaction and read back the affected state before relying on it.
 
 ### Save or refresh the full-source report
 
@@ -197,6 +302,8 @@ tracked-source drift automatically, with a recorded reason; `resume` never reuse
 changed source as verified evidence. Affected risk discovery categories and
 call-site traces reopen, retaining their IDs and inventory links. It cannot infer
 unrecorded semantic dependencies; record those and invalidate them explicitly.
+Affected standards coverage also reopens; its source hash must match the target
+for completion. Unaffected standards and catalog evidence remain reusable.
 Keep invalidation and re-verification separate unless new inspected evidence is
 already available. Missing files require inventory reconciliation, not a fake hash.
 
@@ -215,8 +322,20 @@ and directly referenced evidence. `resume_allowed: false` means reconcile change
 or inaccessible sources before reusing prior evidence. Also verify selected scope,
 build variants and newly discovered files; hashes cannot detect new build inputs.
 No full journal or duplicate pending lists are injected into model context.
-Continue from the first unfinished file, then unresolved state/trace/issue tasks.
+Continue from the first unfinished file (including standards coverage), then
+unresolved state/trace/issue tasks.
 Read linked records with `get`, not by dumping the whole ledger.
+
+`resume_allowed: true` means no tracked-source drift was detected, not that review
+is complete. `task_count` counts unfinished file, state, trace (including risk-site),
+issue and prior-finding tasks; it does not certify inventory reconciliation or
+validation. Before finalization, require zero queued tasks, inspect
+`inventory_reconciled` and the separate `validation` outcome, and pass the
+integration gate under `module-review-completion.md`. Unavailable tools with
+specific recorded details are not automatically material blockers.
+`standards_completed/standards_total` are separate from initial coverage;
+`pending_standards_files` and `next_file` include missing or stale standards
+reviews in write summaries. `get --kind file` returns their rule evidence.
 
 `get --kind` supports `file`, `issue` (latest only), `trace`, `state`, `evidence`,
 and `history` (one issue's full history, only when needed). Pagination uses
