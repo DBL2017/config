@@ -26,6 +26,9 @@ return {
                     },
                     -- 优先展示buffer，其次展示tabs
                     line.bufs().foreach(function(buf, i, count)
+                        if not vim.bo[buf.id].buflisted then
+                            return {}
+                        end
                         local bufname = ""
                         if vim.bo[buf.id].filetype == "codecompanion" then
                             bufname = string.format("%.32s", buf.name())
