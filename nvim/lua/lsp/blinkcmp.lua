@@ -302,7 +302,6 @@ return {
                 "minuet",
             },
             per_filetype = {
-                ["tmux"] = { inherit_defaults = true, "tmux" },
                 ["lua"] = { inherit_defaults = true, "lazydev" },
                 ["*"] = { inherit_defaults = true },
                 ["codecompanion"] = { "codecompanion", "buffer", "path" },
