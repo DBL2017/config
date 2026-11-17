@@ -28,9 +28,10 @@ Request the staged diff by running:
 git diff --cached
 ```
 
-Treat that diff as the only source of facts. Do not read or analyze unstaged
-changes, untracked files, repository files, or other command output. Do not
-run commands to inspect other files or scan repository state.
+Treat that diff as the only source of facts for the commit message. Do not read
+or analyze unstaged changes, untracked files, repository files, or unrelated
+command output for message facts. This skill's referenced rules are workflow
+instructions, not additional sources of commit facts.
 
 If the staged diff is empty, run:
 
@@ -67,42 +68,70 @@ determined from the staged diff, ask the user instead of guessing.
 ### 3. Draft and check the bilingual message
 
 Read `references/commit-message-rules.md` and use only the template for the
-selected category. Construct the complete English section first, then its
-Chinese equivalent. Translate each fact faithfully: neither section may add
-claims absent from the other. Do not show a draft to the user before
-committing.
+selected category. Construct the English section first, then its Chinese
+equivalent. Translate each fact faithfully: neither section may add claims
+absent from the other. Do not show a draft to the user before committing.
 
-Use only facts supported by the staged diff. Do not invent module or device
-names, Bug IDs, requirement references, root causes, test results, or test
-scope. When a field is not evidenced by the diff, keep only that field's label
-and leave its content empty on the following line, rather than writing a
+Use only facts supported by the staged diff. Include a title or body field only
+when its content is supported by the diff; otherwise omit the entire field,
+including its label, in both languages. Never leave an empty field or add a
 missing-information placeholder such as `Not specified in staged changes` or
-`暂存区未提供`. In particular, do not claim code was
-compiled or tested merely because it appears in the diff.
+`暂存区未提供`. If no body fields are supported, emit titles only. Do not
+invent module or device names, Bug IDs, requirement references, root causes,
+test results, or test scope. If a required title identifier or description
+cannot be established from the diff, ask the user rather than guessing; omit
+an unsupported optional Bug ID. A staged test change may support describing
+tests added or modified, but it does not prove they were run or passed. Do not
+claim code was compiled or tested unless the staged diff explicitly records
+that result.
 
-Before committing, verify that:
+Assemble the final message from the title and supported field blocks; do not
+delete lines from a fully formatted message to remove unsupported fields. A
+field block is its label followed immediately by its non-empty value lines.
+Join retained blocks with exactly one blank line (`\n\n`): between a title and
+the first field, between fields, and between the English and Chinese sections.
+Do not put blank lines inside a field block. If a section has no body fields,
+it consists of its title only.
+Build each section from its title and retained fields, then join the English
+and Chinese sections; when omitting a field, rebuild the blocks so exactly one
+separator remains between the surrounding blocks.
+
+Before committing or returning the message, apply this strict format gate. If
+it fails, rebuild the message from its blocks and check again; do not commit or
+return a nonconforming message.
 
 - English comes first, followed by one blank line and Chinese.
 - Both titles begin with the same bracketed module or device identifier
   (for example, `[tplink-code-review]`); never omit the brackets from the
   English title.
-- Separate every title/body item with a blank line in both language sections.
+- There is exactly one blank line between every pair of adjacent blocks,
+  including the two language sections. There are no leading or trailing blank
+  lines, whitespace-only lines, or extra blank lines; one final newline is
+  acceptable.
+- Each body label is immediately followed by its non-empty value. Multiline
+  values and numbered lists have no blank lines within them.
+- Splitting the message at each `\n\n` yields no empty blocks; each segment is
+  one title or one complete field block, with exactly two titles total.
 - When a body field contains multiple independent facts, format them as a
   numbered list with one item per line (`1.`, `2.`, `3.`, ...), rather than
   concatenating them into one paragraph. This applies especially to
   `[Test Scope]` and `[自测内容]`.
 - Keep corresponding English and Chinese numbered items in the same order and
   preserve a one-to-one mapping between them.
-- Keep labels for fields without evidenced content, with the label line
-  followed by an empty content line; do not emit `Not specified in staged
-  changes` or `暂存区未提供`.
+- Include only fields with content supported by the staged diff; omit both the
+  label and value for unsupported fields. Keep the same supported fields, in
+  the same order, in both language sections.
+- If no body field is supported, omit the body rather than emitting empty
+  labels or placeholder text.
 - The two sections use the same category and corresponding title identifiers.
-- Each section has exactly the title and labels allowed for that category.
+- Each section has the title and only the supported labels allowed for that
+  category.
 - No unused template text, commentary, standalone change list, or other
   category's labels remain.
 - Titles are no longer than 65 characters; bug issue-description lines are no
   longer than 70 characters.
-- Test-scope content comes only from explicit staged evidence.
+- Test-scope content comes only from explicit staged evidence; test code alone
+  does not establish that tests were run or passed.
 
 ### 4. Commit through system Git
 

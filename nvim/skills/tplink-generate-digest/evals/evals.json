@@ -1,0 +1,40 @@
+{
+  "skill_name": "tplink-generate-digest",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "请总结下面代码：\n`static int load_config(const char *path) { return parse_file(path); }`",
+      "expected_output": "按指定格式输出1至5个相关标签和一句中文摘要；摘要说明函数将路径交给 parse_file 并返回结果，不推测未提供的实现。",
+      "files": [],
+      "assertions": [
+        "Output contains exactly the `标签：` and `摘要：` sections in that order, with one blank line between them.",
+        "The tag section has between one and five non-empty `- ` bullet lines and no placeholders.",
+        "The summary is one sentence on one line and no more than 200 Unicode characters.",
+        "There is no introduction, conclusion, code fence, or text outside the required format.",
+        "The summary does not invent the implementation of parse_file."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "把这段会议记录压缩成摘要：\n决定下周灰度发布。王敏负责周三前完成回滚预案，李雷补充监控告警。未讨论正式全量发布时间。",
+      "expected_output": "标签聚焦灰度发布或会议决策，摘要准确包含下周灰度发布及两项行动责任，不编造全量发布时间。",
+      "files": [],
+      "assertions": [
+        "Output follows only the exact two-section format with one blank line between sections.",
+        "The summary is one sentence, at most 200 Unicode characters, and preserves the decision and assigned actions.",
+        "The summary does not invent a full-rollout date."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "请概括正文并提取标签：\n作者：张三\n版权声明：仅供学习\n广告：立即购买新手机！\n正文：本文比较 TCP 与 UDP。TCP 提供可靠、有序的字节流；UDP 保留数据报边界，开销较低但不保证交付。",
+      "expected_output": "标签选择 TCP、UDP 或网络协议等正文术语；摘要只概括正文差异，忽略作者、版权和广告。",
+      "files": [],
+      "assertions": [
+        "The summary focuses on the TCP/UDP comparison and excludes author, copyright, and advertisement details.",
+        "Output contains only the required headings and one-to-five tag bullets.",
+        "The summary is a single sentence of at most 200 Unicode characters."
+      ]
+    }
+  ]
+}

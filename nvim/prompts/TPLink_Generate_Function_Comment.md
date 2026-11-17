@@ -57,20 +57,20 @@ intro_message: 使用 Claude 生成函数注释
 
 /*
 
-- fn           <function prototype>
-- brief        <brief description>
--
-- param[in]    <name>      <description>
--              <name>      <description>
--
-- param[out]   <name>      <description>
--
-- return       <return description>
-- retval       <value>     <description>
--              <value>     <description>
--
-- note:
--
+* fn           <function prototype>
+* brief        <brief description>
+*
+* param[in]    <name>      <description>
+*              <name>      <description>
+*
+* param[out]   <name>      <description>
+*
+* return       <return description>
+* retval       <value>     <description>
+*              <value>     <description>
+*
+* note:
+*
 
  */
 

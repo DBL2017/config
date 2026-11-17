@@ -18,7 +18,7 @@ opts:
   stop_context_insertion: false
   ignore_system_prompt: true
   adapter:
-    name: tplink_qwen_internal
+    name: copilot_acp
   modes:
     - v
 intro_message: 使用 TPLink AI 中文解释当前选区中的代码（只读）
