@@ -9,6 +9,7 @@
 5. 插件依赖：`sudo apt install -y build-essential curl git cmake libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev libncursesw5-dev xz-utils tk-dev libxml2-dev libxmlsec1-dev libffi-dev liblzma-dev`
 6. 使用./dependencies/download_dependencies.sh安装tree-sitter
 7. `echo 'export PATH=/home/blduan/.local/share/nvim/mason/bin:$PATH' >> ~/.bashrc; source ~/.bashrc`
+8. 安装ctags：`sudo apt install universal-ctags`
 
 ## 启动nvim
 
