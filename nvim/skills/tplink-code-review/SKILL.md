@@ -269,6 +269,9 @@ evidence through its dependency IDs instead of repeating functional analysis.
 If unfinished, continue; only a genuine interruption permits a generated partial
 report. Deliver only the generated report path and status in chat, retaining the
 original filename and working-directory destination across continuations.
+If report generation rejects an English or English-dominant narrative field,
+rewrite that field in Simplified Chinese and regenerate; preserve paths, symbols,
+commands and excerpts verbatim.
 
 For snippets and change reviews, retain the narrow source boundary and render using
 `references/report-format.md` directly in chat, without creating a report file.

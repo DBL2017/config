@@ -159,6 +159,15 @@ findings. Do not drop, add or regroup findings from memory. It does not prove
 source reasoning or enforce a runtime hook. A rejected gate means repair the evidenced gap and
 continue, not hand-write a substitute complete report.
 
+Before writing, the generator checks the language of every rendered narrative
+field: confirmed finding text and rule basis, limitations, exclusion reasons,
+prior-finding reconciliation, and partial-report interruption/next-step text.
+Each field must contain at least two Han characters and more Han characters than
+unquoted Latin words; inline code spans are excluded from the count. If validation
+fails, rewrite the named field in Simplified Chinese and regenerate. Keep paths,
+symbols, commands and excerpts verbatim. This is a guard against English or
+English-dominant prose, not a general language classifier.
+
 ## 4. Durable updates and recovery
 
 `review.json` and adjacent append-only `issues.jsonl` are authoritative, not chat

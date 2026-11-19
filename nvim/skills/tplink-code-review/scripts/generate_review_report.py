@@ -15,6 +15,53 @@ from validate_review_record import (
 )
 from discover_risk_sites import verify_sources
 
+HAN_RE = re.compile(
+    r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0002fa1f]"
+)
+LATIN_WORD_RE = re.compile(r"(?<![A-Za-z])[A-Za-z]{2,}(?![A-Za-z])")
+INLINE_CODE_RE = re.compile(r"`[^`]*`")
+
+
+def require_chinese_prose(value, field):
+    prose = INLINE_CODE_RE.sub(" ", value)
+    han_count = len(HAN_RE.findall(prose))
+    latin_word_count = len(LATIN_WORD_RE.findall(prose))
+    require(
+        han_count >= max(2, latin_word_count + 1),
+        f"{field} must use Chinese explanatory prose "
+        "(at least two Han characters and more Han characters than unquoted Latin words)",
+    )
+
+
+def validate_report_language(record, findings, partial):
+    for issue in findings:
+        prefix = f"issue {issue['id']}"
+        for field in ("summary", "cause", "recommendation"):
+            require_chinese_prose(issue[field], f"{prefix}.{field}")
+        if "rule_basis" in issue:
+            for index, basis in enumerate(issue["rule_basis"]):
+                require_chinese_prose(basis, f"{prefix}.rule_basis[{index}]")
+        else:
+            require_chinese_prose(issue["rule"], f"{prefix}.rule")
+
+    for index, limitation in enumerate(record.get("limitations", [])):
+        require_chinese_prose(limitation, f"limitations[{index}]")
+
+    for item in record["inventory"]["files"]:
+        if item["status"] == "excluded":
+            require_chinese_prose(item["reason"], f"excluded file {item['path']}.reason")
+
+    for item in record.get("prior_findings", []):
+        prefix = f"prior finding {item['id']}"
+        require_chinese_prose(item["summary"], f"{prefix}.summary")
+        reason = item.get("reason", item.get("next_check", ""))
+        require_chinese_prose(reason, f"{prefix}.reason")
+
+    if partial:
+        require_chinese_prose(record["progress"]["interruption"],
+                              "progress.interruption")
+        require_chinese_prose(record["progress"]["next_step"], "progress.next_step")
+
 
 def render(record, issues, partial=False):
     summary = validate(record, issues, "progress" if partial else "integration")
@@ -28,6 +75,7 @@ def render(record, issues, partial=False):
                  "中断原因：" + record["progress"]["interruption"]]
     else:
         lines = ["评审状态：已完成", "结论：" + ("需要修改" if findings else "通过")]
+    validate_report_language(record, findings, partial)
     mapping = {}
     axes = ("Standards", "Spec") if record["source"].get("spec_available") else (None,)
     require(record["source"].get("spec_available") or

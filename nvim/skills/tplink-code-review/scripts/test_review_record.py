@@ -81,7 +81,7 @@ def record_for(count=1, completed=1):
             for i, path in enumerate(paths)},
         "state_groups": [],
         "traces": [], "validation": {"status": "unavailable", "details": "test only"},
-        "progress": {"phase": "initial", "next_step": "Inspect next path", "blockers": []},
+        "progress": {"phase": "initial", "next_step": "检查下一个目标文件", "blockers": []},
         "report_map": {}, "limitations": [],
     }
 
@@ -193,7 +193,7 @@ class ReviewRecordTests(unittest.TestCase):
                 validate(record, {"R001": issue()}, gate)
         with self.assertRaisesRegex(RecordError, "Standards review incomplete"):
             render(record, {})
-        record["progress"]["interruption"] = "User requested pause"
+        record["progress"]["interruption"] = "用户请求暂停"
         report = render(record, {}, partial=True)
         self.assertIn("规范检查闭环 0/1", report)
         self.assertIn("待续范围：src/file0.c", report)
@@ -236,7 +236,9 @@ class ReviewRecordTests(unittest.TestCase):
         rule.update(disposition="finding", issue_ids=["R002"],
                     reason="Identifier violates the selected naming rule")
         low = {**issue(), "id": "R002", "severity": "Low",
-               "rule_basis": rule["rule_basis"],
+               "rule_basis": [
+                   "TPL-C-NAME-005（§3.2）— 标识符应遵循小写 snake_case 命名规则。"
+               ],
                "claim": {"level": "standards", "evidence": ["src/file0.c:3"]}}
         findings = {"R001": issue(), "R002": low}
         report = render(record, findings)
@@ -303,7 +305,7 @@ class ReviewRecordTests(unittest.TestCase):
         self.assertEqual(validate(record, {})["remaining_risk_sites"], ["T001"])
         with self.assertRaisesRegex(RecordError, "Unresolved traces"):
             render(record, {})
-        record["progress"]["interruption"] = "Producer contract unavailable"
+        record["progress"]["interruption"] = "输入方契约无法获取"
         site.update(status="blocked", reason="Missing producer source")
         partial = render(record, {}, partial=True)
         self.assertIn("风险调用点闭环 0/1", partial)
@@ -425,7 +427,7 @@ class ReviewRecordTests(unittest.TestCase):
         validate(record, {}, "initial")
         with self.assertRaisesRegex(RecordError, "Unresolved state groups"):
             render(record, {})
-        record["progress"]["interruption"] = "User stop"
+        record["progress"]["interruption"] = "用户请求暂停"
         report = render(record, {}, partial=True)
         self.assertIn("共享状态组闭环 0/1", report)
         self.assertIn("S001", report)
@@ -543,6 +545,51 @@ class ReviewRecordTests(unittest.TestCase):
         self.assertEqual(record["report_map"], {"R001": "finding-1"})
         validate(record, issues, "final")
 
+    def test_report_rejects_english_finding_prose(self):
+        english_fields = {
+            "summary": "Allocation failure is ignored",
+            "cause": "The error path leaks the allocated buffer.",
+            "recommendation": "Release the buffer before returning.",
+        }
+        for field, value in english_fields.items():
+            with self.subTest(field=field):
+                finding = issue()
+                finding[field] = value
+                with self.assertRaisesRegex(
+                        RecordError, f"R001\\.{field}.*Chinese explanatory prose"):
+                    render(record_for(), {"R001": finding})
+
+        finding = issue()
+        finding["rule_basis"] = [
+            "TPL-C-MEMORY-001 (§9.2) — Release every acquired allocation on all exits."
+        ]
+        with self.assertRaisesRegex(
+                RecordError, r"R001\.rule_basis\[0\].*Chinese explanatory prose"):
+            render(record_for(), {"R001": finding})
+
+        finding = issue()
+        finding["cause"] = "此处The function leaks memory."
+        with self.assertRaisesRegex(RecordError, r"R001\.cause"):
+            render(record_for(), {"R001": finding})
+
+    def test_report_language_gate_allows_chinese_with_inline_code(self):
+        finding = issue()
+        finding["summary"] = "调用 `refresh_state` 失败后未释放缓存。"
+        report = render(record_for(), {"R001": finding})
+        self.assertIn("调用 `refresh_state` 失败后未释放缓存。", report)
+
+    def test_report_language_gate_checks_partial_and_scope_prose(self):
+        record = record_for(completed=0)
+        record["progress"]["interruption"] = "用户请求暂停"
+        record["limitations"] = ["Some validation could not run."]
+        with self.assertRaisesRegex(RecordError, r"limitations\[0\]"):
+            render(record, {}, partial=True)
+
+        record["limitations"] = []
+        record["progress"]["interruption"] = "Review stopped by user"
+        with self.assertRaisesRegex(RecordError, "progress.interruption"):
+            render(record, {}, partial=True)
+
     def test_confirmed_finding_rejects_incomplete_rule_basis(self):
         record = record_for()
         finding = issue()
@@ -649,9 +696,18 @@ class ReviewRecordTests(unittest.TestCase):
                                     capture_output=True, text=True, cwd=working)
             self.assertEqual(failed.returncode, 1)
             self.assertEqual(failed.stdout, "")
-            third = {**issue(), "seq": 3}
+            third = {**issue(), "seq": 3, "summary": "Allocation failure is ignored"}
             with journal.open("a", encoding="utf-8") as handle:
                 handle.write(json.dumps(third) + "\n")
+            english_failed = subprocess.run([sys.executable, str(script), str(path)],
+                                            capture_output=True, text=True, cwd=working)
+            self.assertEqual(english_failed.returncode, 1)
+            self.assertIn("R001.summary", english_failed.stderr)
+            self.assertEqual(list(working.glob("*-评审报告-v1.md")), [])
+
+            fourth = {**issue(), "seq": 4}
+            with journal.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(fourth) + "\n")
             result = subprocess.run([sys.executable, str(script), str(path)],
                                     capture_output=True, text=True, cwd=working)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -665,11 +721,11 @@ class ReviewRecordTests(unittest.TestCase):
             self.assertNotIn("- [High]", result.stdout)
             self.assertEqual(report_path.read_text(encoding="utf-8").count("- [High]"), 1)
             validate(saved, latest, "final")
-            self.assertEqual(len(journal.read_text().splitlines()), 3)
+            self.assertEqual(len(journal.read_text().splitlines()), 4)
             # A truncated append must never be ignored as an empty issue list.
             with journal.open("a", encoding="utf-8") as handle:
                 handle.write("{")
-            with self.assertRaisesRegex(RecordError, "issues.jsonl:4"):
+            with self.assertRaisesRegex(RecordError, "issues.jsonl:5"):
                 load_record(path)
 
     def test_partial_report_is_updated_in_place_until_complete(self):
@@ -685,7 +741,7 @@ class ReviewRecordTests(unittest.TestCase):
             script = Path(__file__).with_name("generate_review_report.py")
             command = [sys.executable, str(script), str(path)]
             report_path = working / record["report_file"]
-            for step in ("Inspect first file", "Resume first file"):
+            for step in ("检查第一个目标文件", "继续检查第一个目标文件"):
                 record["progress"]["next_step"] = step
                 path.write_text(json.dumps(record), encoding="utf-8")
                 result = subprocess.run(command + ["--partial"], capture_output=True,
