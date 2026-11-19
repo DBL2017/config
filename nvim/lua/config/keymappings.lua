@@ -231,20 +231,20 @@ end, {
 vim.keymap.set(
     { "n" },
     "<A-.>",
-    "<cmd>Tabby next_buf<CR>",
-    { noremap = true, silent = true, desc = "下一个缓冲区" }
+    "<cmd>Tabby move_buf_next<CR>",
+    { noremap = true, silent = true, desc = "向右移动当前缓冲区" }
+)
+vim.keymap.set(
+    { "n" },
+    "<A-,>",
+    "<cmd>Tabby move_buf_prev<CR>",
+    { noremap = true, silent = true, desc = "向左移动当前缓冲区" }
 )
 vim.keymap.set(
     { "n" },
     "<A-Right>",
     "<cmd>Tabby next_buf<CR>",
     { noremap = true, silent = true, desc = "下一个缓冲区" }
-)
-vim.keymap.set(
-    { "n" },
-    "<A-,>",
-    "<cmd>Tabby prev_buf<CR>",
-    { noremap = true, silent = true, desc = "上一个缓冲区" }
 )
 vim.keymap.set(
     { "n" },
