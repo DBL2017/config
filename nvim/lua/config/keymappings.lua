@@ -911,7 +911,7 @@ function _G.set_gitsign_keymap(bufnr)
     end, { noremap = true, silent = true, expr = true, buffer = bufnr, desc = "跳到上一个差异" })
 
     -- hunk stage
-    vim.keymap.set("n", "<LocalLeader>hs", function()
+    vim.keymap.set("n", "ghs", function()
         gs.stage_hunk()
     end, { noremap = true, silent = true, buffer = bufnr, desc = "暂存补丁块" })
     -- hunk unstage
@@ -920,27 +920,27 @@ function _G.set_gitsign_keymap(bufnr)
     -- 会话/外部 git add 暂存的，或使用了 stage_buffer()，该函数会静默失败。
     -- 新版 gitsigns 中 stage_hunk() 对已暂存的 hunk 会自动切换为取消暂存，
     -- 且按光标位置定位，因此改用 stage_hunk() 实现取消暂存。
-    vim.keymap.set("n", "<LocalLeader>hu", function()
+    vim.keymap.set("n", "ghu", function()
         gs.stage_hunk()
     end, { noremap = true, silent = true, buffer = bufnr, desc = "取消暂存补丁块" })
     -- hunk reset
-    vim.keymap.set("n", "<LocalLeader>hr", function()
+    vim.keymap.set("n", "ghr", function()
         gs.reset_hunk()
     end, { noremap = true, silent = true, buffer = bufnr, desc = "重置补丁块" })
     -- buffer stage
-    vim.keymap.set("n", "<LocalLeader>bs", function()
+    vim.keymap.set("n", "gbs", function()
         gs.stage_buffer()
     end, { noremap = true, silent = true, buffer = bufnr, desc = "暂存缓冲区" })
     -- buffer reset
-    vim.keymap.set("n", "<LocalLeader>br", function()
+    vim.keymap.set("n", "gbr", function()
         gs.reset_buffer()
     end, { noremap = true, silent = true, buffer = bufnr, desc = "重置缓冲区" })
     -- buffer blame
-    vim.keymap.set("n", "<LocalLeader>gb", function()
+    vim.keymap.set("n", "ggb", function()
         gs.blame()
     end, { noremap = true, silent = true, buffer = bufnr, desc = "查看缓冲区 Blame" })
     -- buffer line blame
-    vim.keymap.set("n", "<LocalLeader>bl", function()
+    vim.keymap.set("n", "gbl", function()
         gs.blame_line()
     end, { noremap = true, silent = true, buffer = bufnr, desc = "查看当前行的 Blame" })
 end

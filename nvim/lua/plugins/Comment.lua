@@ -2,13 +2,13 @@ return {
     {
         "numToStr/Comment.nvim",
         keys = {
-            { "gc", mode = { "n", "x" } },
-            { "gb", mode = { "n", "x" } },
-            { "gcc", mode = { "n", "x" } },
-            { "gbc", mode = { "n", "x" } },
-            { "gbO", mode = { "n", "x" } },
-            { "gbo", mode = { "n", "x" } },
-            { "gbA", mode = { "n", "x" } },
+            { "gc", mode = { "n", "x" }, desc = "按动作范围切换行注释" },
+            { "gb", mode = { "n", "x" }, desc = "按动作范围切换块注释" },
+            { "gcc", mode = { "n", "x" }, desc = "当前行注释" },
+            { "gbc", mode = { "n", "x" }, desc = "当前行块注释" },
+            { "gbO", mode = { "n", "x" }, desc = "在上一行添加注释" },
+            { "gbo", mode = { "n", "x" }, desc = "在下一行添加注释" },
+            { "gbA", mode = { "n", "x" }, desc = "在行尾添加注释" },
         },
         config = function()
             require("Comment").setup({
