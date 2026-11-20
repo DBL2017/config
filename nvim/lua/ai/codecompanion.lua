@@ -56,7 +56,9 @@ return -- lazy.nvim
                 },
             },
             rules = {
-                default = {
+                code_format = {
+                    description = "Code Format",
+                    enabled = true,
                     files = {
                         vim.fs.joinpath(vim.fn.stdpath("config"), "rules", "clang_format_rules.md"),
                     },
