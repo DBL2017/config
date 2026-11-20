@@ -4,7 +4,17 @@ return {
     opts = {
         -- A list of servers to automatically install if they're not already installed. Example: { "rust_analyzer@nightly", "lua_ls" }
         ---@type string[]
-        ensure_installed = { "clangd", "cmake", "pyright", "lua_ls", "bashls", "ts_ls", "vale_ls", "yamlls" },
+        ensure_installed = {
+            "clangd",
+            "cmake",
+            "pyright",
+            "lua_ls",
+            "bashls",
+            "ts_ls",
+            "vale_ls",
+            "yamlls",
+            "copilot",
+        },
         -- Whether installed servers should automatically be enabled via `:h vim.lsp.enable()`.
         --
         -- To exclude certain servers from being automatically enabled:
