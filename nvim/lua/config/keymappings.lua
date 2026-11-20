@@ -569,6 +569,24 @@ end, {
 -- telescope
 -- " Find files using Telescope command-line sugar.
 -- live-grep 依赖于外部工具ripgrep， sudo apt install ripgrep
+vim.keymap.set({ "i", "n" }, "<M-p>", function()
+    if vim.bo.filetype ~= "TelescopePrompt" then
+        vim.notify("当前不在 Telescope 窗口", vim.log.levels.INFO)
+        return
+    end
+    local ok, telescope = pcall(require, "telescope.actions.layout")
+    if not ok then
+        vim.notify("telescope not installed or enabled", vim.log.levels.WARN)
+        return
+    end
+
+    telescope.toggle_preview(vim.api.nvim_get_current_buf())
+end, {
+    noremap = true,
+    silent = true,
+    desc = "切换 Telescope 预览",
+})
+
 vim.keymap.set("n", "tfr", function()
     local ok, telescope = pcall(require, "telescope.builtin")
     if not ok then

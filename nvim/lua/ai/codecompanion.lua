@@ -457,6 +457,7 @@ return -- lazy.nvim
                                 dirs = {
                                     vim.fn.getcwd(),
                                     vim.fs.joinpath(vim.fn.expand("~"), "E/mobaxterm"),
+                                    vim.fs.joinpath(vim.fn.expand("~"), "E/documents"),
                                     vim.fs.joinpath(vim.fn.expand("~"), "ai"),
                                 },
                             },
