@@ -1,5 +1,13 @@
 # 配置tmux说明
 
+## 源码编译安装tmux
+
+```sh
+git clone https://github.com/tmux/tmux.git
+./configure --prefix=~/usr
+make install
+```
+
 ## 安装TPM
 
 ```sh
