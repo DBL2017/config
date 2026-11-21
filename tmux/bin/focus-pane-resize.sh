@@ -4,6 +4,7 @@ set -u
 
 socket_path=${1:-}
 pane_id=${2:-${TMUX_PANE:-}}
+window_id=${3:-}
 
 if [ -z "$socket_path" ] || [ -z "$pane_id" ]; then
     exit 0
@@ -14,12 +15,23 @@ tmux_cmd()
     tmux -S "$socket_path" "$@"
 }
 
-window_id=$(tmux_cmd display-message -p -t "$pane_id" '#{window_id}' \
-    2>/dev/null)
+if [ -z "$window_id" ]; then
+    window_id=$(tmux_cmd display-message -p -t "$pane_id" '#{window_id}' \
+        2>/dev/null)
+fi
 
 if [ -z "$window_id" ]; then
     exit 0
 fi
+
+unlock_window()
+{
+    tmux_cmd set-option -wu -t "$window_id" @focus-pane-resize-running \
+        >/dev/null 2>&1 || :
+}
+
+trap unlock_window EXIT
+trap 'exit 1' HUP INT TERM
 
 pane_list=$(tmux_cmd list-panes -t "$window_id" \
     -F '#{pane_id} #{pane_left} #{pane_right} #{pane_top} #{pane_bottom}')
