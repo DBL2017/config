@@ -1,0 +1,10 @@
+# if [ -f ~/.config/bash/aliases ]; then
+#     source ~/.config/bash/aliases
+# fi
+alias gt='git'
+
+alias ll='ls -lh'
+alias la='ls -lah'
+
+alias tls='tmux ls'
+alias ta='tmux attach-session'
