@@ -18,7 +18,7 @@ opts:
   stop_context_insertion: false
   ignore_system_prompt: true
   adapter:
-    name: siliconflow_deepseek_online
+    name: copilot_acp
   modes:
     - v
 intro_message: 中文解释当前选区中的代码（只读）

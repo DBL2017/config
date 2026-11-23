@@ -1,0 +1,62 @@
+{
+  "skill_name": "generate-digest",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "请总结下面代码：\n`static int load_config(const char *path) { if (!path) return -1; return parse_file(path); }`",
+      "expected_output": "按标签、主题/topic、摘要的顺序输出1至5个相关标签、至少5个互不重复且有依据的短语式主题（如路径参数、空路径校验、错误码 -1、parse_file 调用）和一句中文摘要；摘要说明空路径返回 -1，否则调用 parse_file 并返回其结果，不推测未提供的实现。",
+      "files": [],
+      "assertions": [
+        "Output contains exactly the `标签：`, `主题/topic`, and `摘要：` sections in that order, with exactly one blank line between adjacent sections.",
+        "The tag section has between one and five non-empty `- ` bullet lines and no placeholders; the topic section has at least five non-empty, distinct, source-grounded `- ` bullet lines, each a short phrase or technical term rather than a sentence.",
+        "The summary is one sentence on one line and no more than 200 Unicode characters.",
+        "There is no introduction, conclusion, code fence, or text outside the required format.",
+        "The summary covers the null-path return and the parse_file call without inventing its implementation."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "把这段会议记录压缩成摘要：\n决定下周灰度发布。王敏负责周三前完成回滚预案，李雷补充监控告警。未讨论正式全量发布时间。",
+      "expected_output": "标签聚焦灰度发布或会议决策；至少5个互不重复的短语式主题覆盖下周灰度发布、回滚预案、周三截止、监控告警和全量发布时间未定等记录内容；摘要准确包含下周灰度发布及两项行动责任，不编造全量发布时间。",
+      "files": [],
+      "assertions": [
+        "Output follows only the exact `标签：`, `主题/topic`, `摘要：` format, with one blank line between adjacent sections and 1–5 tag bullets.",
+        "The topic section has at least five distinct, source-grounded `- ` bullets covering different aspects of the meeting notes; each topic is a short phrase or technical term rather than a sentence.",
+        "The summary is one sentence, at most 200 Unicode characters, and preserves the decision and assigned actions.",
+        "The summary does not invent a full-rollout date."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "请概括正文并提取标签：\n作者：张三\n版权声明：仅供学习\n广告：立即购买新手机！\n正文：本文比较 TCP 与 UDP。TCP 提供可靠、有序的字节流；UDP 保留数据报边界，开销较低但不保证交付。",
+      "expected_output": "标签选择 TCP、UDP 或网络协议等正文术语；至少5个不同的短语式主题，如 TCP与UDP对比、可靠字节流、有序传输、UDP数据报边界、传输开销或交付保证差异；摘要只概括正文差异，忽略作者、版权和广告。",
+      "files": [],
+      "assertions": [
+        "The summary focuses on the TCP/UDP comparison and excludes author, copyright, and advertisement details.",
+        "Output contains only the exact `标签：`, `主题/topic`, `摘要：` headings in order, separated by one blank line, with 1–5 tag bullets and at least five distinct, source-grounded topic bullets written as short phrases or technical terms, not sentences.",
+        "The summary is a single sentence of at most 200 Unicode characters."
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "请为这条会议记录生成标签、主题和摘要：\n待定。",
+      "expected_output": "现有内容无法支持至少5个有依据且不重复的主题；请求补充会议内容，而不是编造标签、主题或摘要。",
+      "files": [],
+      "assertions": [
+        "The response asks for additional meeting content rather than inventing at least five topics from `待定`.",
+        "The response does not return an underfilled or speculative three-section digest."
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "请用标签、主题和一句话摘要概括这段笔记：\n本文梳理 TCP 三路握手、四次挥手和 TIME_WAIT，并讨论 SO_KEEPALIVE；还说明 SIGCHLD 通知父进程后如何用 wait/waitpid 回收僵死进程，以及 SIGPIPE、EINTR 对慢系统调用的影响。",
+      "expected_output": "主题至少5项，使用如 TCP三路握手、TCP四次挥手、TIME_WAIT、SO_KEEPALIVE、SIGCHLD、僵死进程、wait和waitpid、SIGPIPE、EINTR 或慢系统调用等原文支持的短语或术语，不改写为完整语句；输出仍依次为标签、主题/topic、摘要。",
+      "files": [],
+      "assertions": [
+        "Each topic bullet is a short standalone phrase or technical term, not a clause, explanation, or full sentence, and does not end with sentence punctuation.",
+        "The topic section contains at least five distinct source-grounded `- ` bullet lines, without invented concepts or duplicates.",
+        "The output contains exactly the `标签：`, `主题/topic`, and `摘要：` sections in order, separated by one blank line; the summary is a single sentence no longer than 200 Unicode characters."
+      ]
+    }
+  ]
+}
