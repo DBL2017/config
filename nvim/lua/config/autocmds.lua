@@ -256,3 +256,20 @@ autocmd({ "CursorHold", "BufEnter", "FocusGained" }, {
         pcall(vim.cmd, "checktime")
     end,
 })
+
+-- 诊断
+vim.api.nvim_create_autocmd({ "BufWritePost", "TextChanged", "InsertLeave", "BufEnter" }, {
+    group = group,
+    callback = function(event)
+        local bufnr = event.buf
+        local ft = vim.bo[bufnr].filetype
+        local lint = require("lint")
+        if not lint.linters_by_ft[ft] or not vim.diagnostic.is_enabled({ bufnr = bufnr }) then
+            return
+        end
+
+        vim.api.nvim_buf_call(bufnr, function()
+            lint.try_lint()
+        end)
+    end,
+})

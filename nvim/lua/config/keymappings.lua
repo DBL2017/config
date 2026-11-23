@@ -1163,15 +1163,5 @@ vim.keymap.set(
 vim.keymap.set("n", "nlt", function()
     local bufnr = vim.api.nvim_get_current_buf()
     local enabled = vim.diagnostic.is_enabled({ bufnr = bufnr })
-
     vim.diagnostic.enable(not enabled, { bufnr = bufnr })
-
-    if not enabled then
-        local ft = vim.bo[bufnr].filetype
-        local lint = require("lint")
-        -- 只有配置了 linter 的文件类型才执行
-        if lint.linters_by_ft[ft] then
-            lint.try_lint()
-        end
-    end
 end, { noremap = true, silent = true, desc = "切换当前缓冲区诊断" })
