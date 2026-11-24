@@ -66,6 +66,12 @@ return {
                     end
                     return {}
                 end,
+                make = function(bufnr)
+                    if require("conform").get_formatter_info("bake", bufnr).available then
+                        return { "custom_make" }
+                    end
+                    return {}
+                end,
                 -- Use the "*" filetype to run formatters on all filetypes.
                 -- ["*"] = { "codespell" },
                 -- Use the "_" filetype to run formatters on filetypes that don't
@@ -166,6 +172,13 @@ return {
                     command = "yamlfmt",
                     args = {
                         "-",
+                    },
+                },
+                custom_make = {
+                    command = "mbake",
+                    args = {
+                        "format",
+                        "--stdin",
                     },
                 },
             },

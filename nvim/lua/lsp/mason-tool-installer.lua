@@ -26,6 +26,7 @@ return {
                 "yamlfmt",
                 "prettierd",
                 "xmlformatter",
+                "mbake",
                 -- "lua_ls",
             },
 
