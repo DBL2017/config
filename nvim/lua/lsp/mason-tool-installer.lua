@@ -10,6 +10,7 @@ return {
             -- a list of all tools you want to ensure are installed upon
             -- start
             ensure_installed = {
+                "clang-format",
                 "beautysh",
                 "black",
                 "checkmake",
@@ -21,6 +22,10 @@ return {
                 "markdownlint",
                 "shellcheck",
                 "stylua",
+                "yamllint",
+                "yamlfmt",
+                "prettierd",
+                "xmlformatter",
                 -- "lua_ls",
             },
 

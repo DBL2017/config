@@ -6,6 +6,7 @@ return {
         "make",
         "json",
         "cmake",
+        "yaml",
     },
     config = function()
         local lint = require("lint")
@@ -31,6 +32,7 @@ return {
             make = { "checkmake" },
             json = { "jsonlint" },
             cmake = { "cmakelint" },
+            yaml = { "yamllint" },
         }
     end,
 }

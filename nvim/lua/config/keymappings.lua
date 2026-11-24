@@ -370,73 +370,108 @@ vim.keymap.set("n", "[[", "[[zt", {
 
 -- 格式化
 -- vim.keymap.set({ "n", "v" }, "<space>f", require("conform").format, {noremap=true, silent=true, desc = "格式化当前缓冲区" })
--- 快捷键配置
-vim.keymap.set({ "n", "v" }, "<space>f", function(args)
+
+-- 根据 Conform 的 filetype 配置，收集可供选区格式化菜单选择的“代码类型—格式化器”。
+--
+-- 参数:
+--   conform: require("conform") 返回的模块，提供 filetype 配置和可用性查询。
+--   bufnr:   当前缓冲区编号；动态格式化器配置和可用性检查都以此缓冲区为上下文。
+--
+-- 返回:
+--   按显示名称排序的选项列表。每项包含 filetype、菜单显示名称 label 和格式化器名称 formatter。
+--   如果没有已配置且可用的格式化器，则返回空列表。
+--
+-- 处理规则:
+--   * 忽略 "_" 和 "*" 这类通用兜底配置，它们不代表具体代码类型。
+--   * filetype 配置可以是表，也可以是接收 bufnr 并返回表的函数。
+--   * 同一类型配置多个格式化器时，按配置顺序选择第一个可用项，作为缺省/备用链。
+local function get_format_choices(conform, bufnr)
+    local choices = {}
+
+    for filetype, configured_formatters in pairs(conform.formatters_by_ft) do
+        if filetype ~= "_" and filetype ~= "*" then
+            local formatter_names = configured_formatters
+            if type(formatter_names) == "function" then
+                -- 例如根据当前缓冲区检测工具是否已安装，再决定返回哪些格式化器。
+                formatter_names = formatter_names(bufnr)
+            end
+
+            if type(formatter_names) == "table" then
+                for _, formatter in ipairs(formatter_names) do
+                    if conform.get_formatter_info(formatter, bufnr).available then
+                        -- 每种代码类型只添加一个可用格式化器，避免同一选区被多个工具重复处理。
+                        table.insert(choices, {
+                            filetype = filetype,
+                            label = filetype,
+                            formatter = formatter,
+                        })
+                        -- 配置顺序即优先级；找到首个可用项后无需继续检查。
+                        break
+                    end
+                end
+            end
+        end
+    end
+
+    -- pairs() 的遍历顺序不固定，排序后菜单顺序保持稳定。
+    table.sort(choices, function(a, b)
+        return a.label < b.label
+    end)
+    return choices
+end
+
+vim.keymap.set({ "n", "v" }, "<space>f", function()
     local ok, conform = pcall(require, "conform")
     if not ok then
         vim.notify("conform not installed or enabled", vim.log.levels.WARN)
         return
     end
+    local bufnr = vim.api.nvim_get_current_buf()
     local mode = vim.api.nvim_get_mode().mode
 
     if mode == "v" or mode == "V" then
-        -- 用 getpos 获取可视选区起止：{bufnum, lnum, col, off}
-        local vpos = vim.fn.getpos("v") -- {buf, lnum, col, off}
-        local cpos = vim.fn.getpos(".") -- {buf, lnum, col, off}
-
-        local srow, erow = vpos[2], cpos[2]
-
-        if srow > erow then
-            srow, erow = erow, srow
+        local range = custom_function.get_visual_selection_line_range("utf-16")
+        if not range then
+            vim.notify("无法获取当前可视选区范围", vim.log.levels.WARN)
+            return
         end
 
-        -- 取结束行长度作为“行末列”
-        -- #end_line 是字节偏移，而 conform.format 的 range 列最终会被
-        -- vim.lsp.util.make_given_range_params(..., client.offset_encoding) 按
-        -- “编码索引”解释，直接塞字节数在中文注释行尾必然列偏移。
-        -- vim.str_utfindex/str_byteindex 负责换算。注意 0.12 的真实签名是
-        -- (s, encoding, index)，编码串在第二参；写成 ("utf-16", s) 会把行内容
-        -- 当 encoding 校验，直接 E5108: encoding: expected ?。
-        -- 编码取扩展点的“最大公约数”utf-16，理由见下方 notes。
-        local end_line = vim.api.nvim_buf_get_lines(0, erow - 1, erow, true)[1] or ""
-        local end_col = vim.str_byteindex(end_line, "utf-16", vim.str_utfindex(end_line, "utf-16"))
+        -- 这行是向 Neovim **立即发送一次未映射的 `<Esc>` 按键**：
+        -- - `nvim_replace_termcodes(...)` 把字符串 `"<Esc>"` 转成 Neovim 可识别的按键码。
+        -- - `nvim_feedkeys(..., "nx", false)` 将按键送入输入队列；`n` 表示不触发映射，`x` 表示立即执行。
+        -- 用于退出Visual模式
+        vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "nx", false)
 
-        local range = {
-            start = { srow - 1, 0 },
-            ["end"] = { erow - 1, end_col },
-        }
+        local choices = get_format_choices(conform, bufnr)
+        if #choices == 0 then
+            vim.notify("没有可用的格式化工具", vim.log.levels.WARN)
+            return
+        end
 
-        -- print("格式化范围:", vim.inspect(range))
+        vim.ui.select(choices, {
+            prompt = "选择选区代码类型：",
+            format_item = function(choice)
+                return string.format("%s (%s)", choice.label, choice.formatter)
+            end,
+        }, function(choice)
+            if not choice then
+                return
+            end
 
-        -- notes（刻意保留的技术债，改动 range 计算前先读）：
-        -- 1) 编码耦合：客户端 range 的列会被 conform 传给
-        --    vim.lsp.util.make_given_range_params(..., client.offset_encoding)，
-        --    即“按每个 LSP 声明的编码解释同一批列号”。这里固定按 utf-16 编码，
-        --    只有当 LSP 用 utf-16 上报/消费字符偏移时才严格正确（clangd 是 utf-16，
-        --    本项目 C/C++ 主路径，BOM 行偏移能对齐正是这个原因）。
-        --    若某 LSP 用 utf-8（rust-analyzer）且选区含非 ASCII，仍有偏移。
-        --    扩展点：{ "textDocument/rangeFormatting", { bufnr = 0 } }，在
-        --    LspRequest/LspServerSupportRequest 里取 offset_encoding。
-        -- 2) 未修复：块可视(Ctrl-V，mode 为 "\6")落进 else 分支，格式化整个文件；
-        --    且 v/V 分支的 end_col 取整行行末而非可视列（start 是行首 0 列，不受编码影响）。
-        -- 3) 未修复：async = true 时未在回调改 buffer 前退出可视；vim.lsp.util.apply_text_edits
-        --    只把光标 clamp 到合法范围、不跟随编辑平移，插入点会停在选区末。
-        -- 4) 自定义格式化器的 offset_encoding 恒为 utf-8（nvim 官方 formatter 是 utf-16，
-        --    由自身负责编码），格式化含非 ASCII 文本的行时列偏移基本不可避免：
-        --    range_args 与 range offset_encoding 在 conform 里没有联动钩子。
-
-        conform.format({
-            lsp_fallback = false,
-            -- async: 是否异步执行格式化。
-            -- 作用: 控制 conform 是否以异步方式运行格式化程序以避免阻塞 UI。
-            -- 取值范围: boolean (true/false)。
-            -- 当前取值含义: true -> 异步执行，格式化在后台进行，不会阻塞编辑器交互。
-            async = true,
-            timeout_ms = 5000,
-            range = range,
-        })
+            conform.format({
+                bufnr = bufnr,
+                formatters = { choice.formatter },
+                lsp_fallback = false,
+                async = true,
+                timeout_ms = 5000,
+                range = range,
+            })
+        end)
+    elseif mode == "\22" then
+        vim.notify("暂不支持块选区格式化，请使用字符或行选区", vim.log.levels.WARN)
     else -- 普通模式（格式化整个文件）
         conform.format({
+            bufnr = bufnr,
             lsp_fallback = false,
             -- async: 是否异步执行格式化。
             -- 作用: 控制 conform 是否以异步方式运行格式化程序以避免阻塞 UI。

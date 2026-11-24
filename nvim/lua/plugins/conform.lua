@@ -50,11 +50,19 @@ return {
                     end
                     return {}
                 end,
-                markdown = { "markdownlint" },
+                -- `injected` 是 Conform 内置的“嵌入语言格式化器”，不是外部命令。它用 Tree-sitter 在宿主文件（如 Markdown）中查找被识别为其他语言的代码块，再调用对应语言配置的格式器；Conform 文档目前将它标为实验性功能。
+                -- [文档](https://github.com/stevearc/conform.nvim/blob/016802de402556da54c36bd7359b441266b01cdd/doc/advanced_topics.md#injected-language-formatting-code-blocks)
+                markdown = { "injected", "markdownlint" },
                 tex = { "latexindent" },
                 xml = function(bufnr)
                     if require("conform").get_formatter_info("xmlformat", bufnr).available then
                         return { "custom_xml" }
+                    end
+                    return {}
+                end,
+                yaml = function(bufnr)
+                    if require("conform").get_formatter_info("yamlfmt", bufnr).available then
+                        return { "custom_yaml" }
                     end
                     return {}
                 end,
@@ -154,6 +162,12 @@ return {
                         "-",
                     },
                     stdin = true,
+                },
+                custom_yaml = {
+                    command = "yamlfmt",
+                    args = {
+                        "-",
+                    },
                 },
             },
         })

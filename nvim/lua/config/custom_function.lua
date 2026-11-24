@@ -149,6 +149,34 @@ local function git_diff_with_commit_sha()
     vim.notify("No Git commit found for this line.", vim.log.levels.WARN)
 end
 
+-- 获取当前字符/行可视选区对应的整行范围，返回 Conform 使用的 (1, 0) 索引 range。
+-- encoding 指 range 列坐标使用的字符编码；未指定时按 utf-16 计算。
+local function get_visual_selection_line_range(encoding)
+    local mode = vim.api.nvim_get_mode().mode
+    if mode ~= "v" and mode ~= "V" then
+        return nil
+    end
+
+    encoding = encoding or "utf-16"
+
+    -- getpos() 返回的行号从 1 开始；锚点和光标方向可能相反，因此先归一化行范围。
+    local anchor = vim.fn.getpos("v")
+    local cursor = vim.fn.getpos(".")
+    local start_row, end_row = anchor[2], cursor[2]
+    if start_row > end_row then
+        start_row, end_row = end_row, start_row
+    end
+
+    -- 当前行为整行范围格式化：起点在首行行首，终点在末行行尾。
+    local end_line = vim.api.nvim_buf_get_lines(0, end_row - 1, end_row, true)[1] or ""
+    local end_col = vim.str_byteindex(end_line, encoding, vim.str_utfindex(end_line, encoding))
+
+    return {
+        start = { start_row, 0 },
+        ["end"] = { end_row, end_col },
+    }
+end
+
 -- 复制内容并附加文件名与行号
 -- path_type 见 resolve_path
 local function copy_with_metadata(path_type)
@@ -158,19 +186,18 @@ local function copy_with_metadata(path_type)
 
     -- 获取选区行号范围
     local start_line, end_line
-    if vim.fn.mode() == "V" then -- 可视行模式
-        start_line = vim.fn.line("v")
-        end_line = vim.fn.line(".")
-    else -- 普通模式（单行）
+    if vim.api.nvim_get_mode().mode == "V" then -- 保持原有行为：仅可视行模式复制多行
+        local range = get_visual_selection_line_range()
+        if not range then
+            vim.notify("无法获取当前可视选区范围", vim.log.levels.WARN)
+            return
+        end
+        start_line = range.start[1]
+        end_line = range["end"][1]
+    else -- 普通模式或其他非行可视模式，复制光标所在行
         start_line = vim.fn.line(".")
         end_line = start_line
     end
-
-    -- 确保行号顺序正确
-    if start_line > end_line then
-        start_line, end_line = end_line, start_line
-    end
-
     -- 提取文本并添加元数据
     local content = vim.api.nvim_buf_get_lines(0, start_line - 1, end_line, false)
     for i, line in ipairs(content) do
@@ -190,7 +217,6 @@ local function copy_with_metadata(path_type)
         vim.api.nvim_input("<Esc>") -- 发送退出信号
     end
 end
-
 -- 将单行内选中的字符串当作文件打开
 local function get_visual_selection()
     -- 获取当前选中的文本
@@ -209,6 +235,7 @@ local function get_visual_selection()
     vim.cmd('normal! "zy') -- 将选区内容存入 z 寄存器
     return vim.fn.getreg("z"):gsub("^%s*(.-)%s*$", "%1")
 end
+
 local function open_selected_file()
     local filename = get_visual_selection()
     if filename ~= nil and #filename > 0 then
@@ -422,6 +449,8 @@ local M = {
     -- 诊断跳转
     diagnostic_goto_prev = diagnostics_goto_prev,
     diagnostic_goto_next = diagnostics_goto_next,
+    -- 获取当前可视选区覆盖的整行范围
+    get_visual_selection_line_range = get_visual_selection_line_range,
     -- 调用链
     incoming_call_chain = incoming_call_chain,
     -- 选择并插入 todo-comments 关键词
