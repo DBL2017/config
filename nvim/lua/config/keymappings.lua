@@ -368,7 +368,7 @@ vim.keymap.set("n", "[[", "[[zt", {
 -- vim.keymap.set("n", "zR", require("ufo").openAllFolds, { noremap=true,silent = true, desc = "展开所有折叠" })
 -- vim.keymap.set("n", "zM", require("ufo").closeAllFolds, { noremap=true,silent = true, desc = "关闭所有折叠" })
 
--- 格式化
+-- NOTE: conform
 -- vim.keymap.set({ "n", "v" }, "<space>f", require("conform").format, {noremap=true, silent=true, desc = "格式化当前缓冲区" })
 
 -- 根据 Conform 的 filetype 配置，收集可供选区格式化菜单选择的“代码类型—格式化器”。
@@ -483,7 +483,7 @@ vim.keymap.set({ "n", "v" }, "<space>f", function()
     end
 end, { noremap = true, silent = true, desc = "格式化文件或选中区域" })
 
--- 文件树
+-- NOTE: nvim-tree
 vim.keymap.set(
     { "n", "v", "i" },
     "<F2>",
@@ -491,7 +491,7 @@ vim.keymap.set(
     { noremap = true, silent = true, desc = "打开文件树" }
 )
 
--- CodeCompanion
+-- NOTE: CodeCompanion
 vim.keymap.set({ "n", "v" }, "<LocalLeader>cl", function()
     local ok, cc = pcall(require, "codecompanion")
     if not ok then
@@ -601,7 +601,7 @@ end, {
     silent = true,
 })
 
--- telescope
+-- NOTE: telescope
 -- " Find files using Telescope command-line sugar.
 -- live-grep 依赖于外部工具ripgrep， sudo apt install ripgrep
 vim.keymap.set({ "i", "n" }, "<M-p>", function()
@@ -819,7 +819,7 @@ vim.keymap.set("n", "tfw", function()
     })
 end, { noremap = true, silent = true, desc = "frecency 搜索（工作区）" })
 
--- FzfLua
+-- NOTE: FzfLua
 vim.keymap.set("n", "fgd", "<cmd>FzfLua lsp_definitions<CR>", { noremap = true, silent = true, desc = "定义" })
 vim.keymap.set("n", "fgD", "<cmd>FzfLua lsp_declarations<CR>", { noremap = true, silent = true, desc = "声明" })
 vim.keymap.set("n", "flr", "<cmd>FzfLua lsp_references<CR>", { noremap = true, silent = true, desc = "引用" })
@@ -856,7 +856,7 @@ vim.keymap.set(
     { noremap = true, silent = true, desc = "搜索光标下的单词" }
 )
 
--- Toggleterm
+-- NOTE: Toggleterm
 -- 设置toggleterm的快捷键，使其能够在打开终端的情况下切换到其他窗口
 -- 定义在本文件（快捷键集中管理的项目约定），由 toggleterm 的 on_open 显式 require 调用；
 -- 参数化 bufnr 是因为浮动终端的 on_open 触发点不保证当前 buffer 就是终端本体，
@@ -882,7 +882,7 @@ function _G.set_terminal_keymaps(bufnr)
     end, opts)
 end
 
--- lspsaga
+-- NOTE: lspsaga
 vim.keymap.set("n", "K", "<cmd>Lspsaga hover_doc<CR>", { noremap = true, silent = true, desc = "Lspsaga 查看文档" })
 vim.keymap.set(
     "n",
@@ -924,7 +924,7 @@ if platform.is_linux or platform.is_mac then
         { noremap = true, silent = true, desc = "单步跳出" }
     )
 end
--- Outline
+-- NOTE: Outline
 vim.keymap.set("n", "<F12>", function()
     if vim.bo.filetype == "NvimTree" then
         vim.notify("当前 buffer 不支持 Outline", vim.log.levels.WARN)
@@ -933,7 +933,7 @@ vim.keymap.set("n", "<F12>", function()
     vim.cmd.Outline()
 end, { noremap = true, silent = true, desc = "切换大纲" })
 
--- gitsigns
+-- NOTE: gitsigns
 -- 定义在本文件（快捷键集中管理的项目约定），由 gitsigns 的 on_attach 显式 require 调用。
 -- 相对原实现的两处修正：
 --   1) expr 映射的求值窗口内用 defer_fn 执行 vim.cmd("normal! zz") 有触发 E5108/E1235 的风险，
@@ -998,10 +998,10 @@ function _G.set_gitsign_keymap(bufnr)
     end, { noremap = true, silent = true, buffer = bufnr, desc = "查看当前行的 Blame" })
 end
 
--- neogit
+-- NOTE: neogit
 vim.keymap.set("n", "<LocalLeader>ng", "<cmd>Neogit<CR>", { noremap = true, silent = true, desc = "Neogit" })
 
---lspconfig
+-- NOTE: lspconfig
 vim.keymap.set(
     "n",
     "<LocalLeader>abc",
@@ -1033,6 +1033,7 @@ vim.keymap.set(
     { noremap = true, silent = true, desc = "分离其他缓冲区" }
 )
 
+-- NOTE: TreeSitter
 -- nvim-treesitter-textobject
 -- -- 快捷键映射
 vim.keymap.set("n", "]f", function()
@@ -1097,6 +1098,7 @@ vim.keymap.set({ "x", "o" }, "ai", function()
     treesitter.select_textobject("@conditional.outer", "textobjects")
 end, { noremap = true, silent = true, desc = "选择整个条件语句" })
 
+-- NOTE: Bullets
 -- 判断 bullets 是否可用
 local function has_bullets()
     -- bullets.vim 暴露的是命令，不是 bullets#init 函数。
@@ -1121,7 +1123,7 @@ vim.keymap.set("i", "<S-Tab>", function()
     return ""
 end, { remap = true, silent = true, expr = true })
 
--- zen-mode
+-- NOTE: zen-mode
 vim.keymap.set("n", "<LocalLeader>z", function()
     if vim.bo.filetype == "NvimTree" or vim.bo.filetype == "Outline" then
         vim.notify("当前 buffer 不支持 ZenMode", vim.log.levels.WARN)
@@ -1130,7 +1132,7 @@ vim.keymap.set("n", "<LocalLeader>z", function()
     vim.cmd.ZenMode()
 end, { noremap = true, silent = true, desc = "专注模式" })
 
--- todo-comments
+-- NOTE: todo-comments
 vim.keymap.set("n", "]t", function()
     local ok, todo = pcall(require, "todo-comments")
     if not ok then
@@ -1149,7 +1151,7 @@ vim.keymap.set("n", "[t", function()
     todo.jump_prev()
 end, { noremap = true, silent = true, desc = "跳转到上一个 TODO 注释" })
 
--- gerrit
+-- NOTE: gerrit
 vim.keymap.set("n", "<LocalLeader>gr", function()
     local change = vim.fn.input("Change: ")
     if change ~= "" then
@@ -1172,10 +1174,11 @@ vim.keymap.set("n", "<LocalLeader>gra", function()
     vim.cmd("GerritAIReview")
 end, { noremap = true, silent = true, desc = "使用AI Review Gerrit差异" })
 
--- which-key
+-- NOTE: which-key
 vim.keymap.set("n", "<LocalLeader>?", "<cmd>WhichKey<CR>", { noremap = true, silent = true, desc = "查看快捷键" })
 
--- persisted
+-- NOTE: persisted
+-- 会话保存与恢复
 vim.keymap.set("n", "<LocalLeader>ss", function()
     vim.cmd("Persisted save")
     vim.notify("Saved session")
@@ -1193,10 +1196,18 @@ vim.keymap.set(
     { noremap = true, silent = true, desc = "使用Telescope预览会话" }
 )
 
--- nvim-lint
+-- NOTE: nvim-lint
 -- 诊断功能
-vim.keymap.set("n", "nlt", function()
+vim.keymap.set("n", "<LocalLeader>lt", function()
     local bufnr = vim.api.nvim_get_current_buf()
     local enabled = vim.diagnostic.is_enabled({ bufnr = bufnr })
     vim.diagnostic.enable(not enabled, { bufnr = bufnr })
+    vim.notify("当前诊断的启用状态是 " .. tostring(not enabled))
 end, { noremap = true, silent = true, desc = "切换当前缓冲区诊断" })
+
+-- NOTE: render-markdown
+vim.keymap.set("n", "<LocalLeader>mr", "<cmd>RenderMarkdown buf_toggle<CR>", {
+    noremap = true,
+    silent = true,
+    desc = "切换当前 Markdown 缓冲区渲染",
+})

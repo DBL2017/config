@@ -2,6 +2,7 @@
 #     source ~/.config/bash/aliases
 # fi
 alias gt='git'
+alias glo='git log --oneline'
 
 alias ll='ls -lh'
 alias la='ls -lah'
