@@ -111,9 +111,8 @@ return {
                 custom_json = {
                     command = "jq",
                     args = {
-                        -- "--indent",
-                        -- "4",
-                        "--tab",
+                        "--indent",
+                        "4",
                     },
                     stdin = true,
                 },
