@@ -640,17 +640,102 @@ vim.keymap.set("n", "tht", function()
     telescope.help_tags()
 end, { noremap = true, silent = true, desc = "列出可用的帮助标签" })
 
-vim.keymap.set("n", "tgs", function()
+-- 搜索光标下的字符串，可选限制为每个文件仅保留第一处匹配，供 tgs 和 tgr 共用。
+local function grep_string_in_current_dir(first_match_per_file)
     local ok, telescope = pcall(require, "telescope.builtin")
     if not ok then
         vim.notify("telescope not installed or enabled", vim.log.levels.WARN)
         return
     end
-    telescope.grep_string({ cwd = vim.fn.expand("%:p:h") })
+    local search_cwd = vim.fn.expand("%:p:h")
+    local opts = {
+        cwd = search_cwd,
+        attach_mappings = function(prompt_bufnr, map)
+            local actions = require("telescope.actions")
+            local action_state = require("telescope.actions.state")
+
+            local function open_selected(prompt_bufnr)
+                local picker = action_state.get_current_picker(prompt_bufnr)
+                local selected = picker:get_multi_selection()
+
+                if #selected == 0 then
+                    actions.select_default(prompt_bufnr)
+                    return
+                end
+
+                local files, seen = {}, {}
+                for _, entry in ipairs(selected) do
+                    local filename = entry.filename or entry.path
+                    if filename then
+                        if vim.fn.isabsolutepath(filename) == 0 then
+                            filename = vim.fs.joinpath(search_cwd, filename)
+                        end
+                        filename = vim.fs.normalize(vim.fn.fnamemodify(filename, ":p"))
+
+                        if not seen[filename] then
+                            seen[filename] = true
+                            table.insert(files, {
+                                filename = filename,
+                                lnum = entry.lnum,
+                                col = entry.col,
+                            })
+                        end
+                    end
+                end
+
+                if #files == 0 then
+                    vim.notify("No selected files to open", vim.log.levels.WARN)
+                    return
+                end
+
+                actions.close(prompt_bufnr)
+                for _, entry in ipairs(files) do
+                    vim.cmd("hide edit " .. vim.fn.fnameescape(entry.filename))
+                    if entry.lnum then
+                        vim.api.nvim_win_set_cursor(0, {
+                            entry.lnum,
+                            math.max((entry.col or 1) - 1, 0),
+                        })
+                    end
+                end
+            end
+
+            map({ "i", "n" }, "<Tab>", function(bufnr)
+                actions.toggle_selection(bufnr)
+                actions.move_selection_next(bufnr)
+            end)
+            map({ "i", "n" }, "<S-Tab>", function(bufnr)
+                actions.toggle_selection(bufnr)
+                actions.move_selection_previous(bufnr)
+            end)
+            map({ "i", "n" }, "<CR>", open_selected)
+            return true
+        end,
+    }
+
+    if first_match_per_file then
+        opts.additional_args = function()
+            return { "--max-count=1" }
+        end
+    end
+
+    telescope.grep_string(opts)
+end
+
+vim.keymap.set("n", "tgs", function()
+    grep_string_in_current_dir(true)
 end, {
     noremap = true,
     silent = true,
-    desc = "在当前工作目录中搜索光标下的字符串",
+    desc = "按文件搜索光标下的字符串；每个文件仅显示首次匹配",
+})
+
+vim.keymap.set("n", "tgr", function()
+    grep_string_in_current_dir()
+end, {
+    noremap = true,
+    silent = true,
+    desc = "搜索光标下的字符串；Tab 多选后回车在缓冲区中打开",
 })
 
 vim.keymap.set("n", "tlg", function()
