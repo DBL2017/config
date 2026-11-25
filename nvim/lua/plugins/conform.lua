@@ -26,8 +26,24 @@ return {
                 -- Conform will run multiple formatters sequentially
                 -- go = { "goimports", "gofmt" },
                 -- Use a sub-list to run only the first available formatter
-                javascript = { "prettierd", "prettier" },
-                html = { "prettierd", "prettier" },
+                javascript = function(bufnr)
+                    if require("conform").get_formatter_info("prettier", bufnr).available then
+                        return { "custom_html_js_css" }
+                    end
+                    return {}
+                end,
+                html = function(bufnr)
+                    if require("conform").get_formatter_info("prettier", bufnr).available then
+                        return { "custom_html_js_css" }
+                    end
+                    return {}
+                end,
+                css = function(bufnr)
+                    if require("conform").get_formatter_info("prettier", bufnr).available then
+                        return { "custom_html_js_css" }
+                    end
+                    return {}
+                end,
                 -- You can use a function here to determine the formatters dynamically
                 python = function(bufnr)
                     return { "black" }
@@ -180,6 +196,18 @@ return {
                         "format",
                         "--stdin",
                     },
+                },
+                custom_html_js_css = {
+                    command = "prettier",
+                    args = {
+                        "--tab-width",
+                        "4",
+                        "--use-tabs",
+                        "false",
+                        "--stdin-filepath",
+                        "$FILENAME",
+                    },
+                    stdin = true,
                 },
             },
         })
