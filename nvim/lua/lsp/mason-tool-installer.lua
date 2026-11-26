@@ -4,7 +4,8 @@ return {
     dependencies = {
         "williamboman/mason.nvim",
     },
-    event = "VeryLazy",
+    -- 主要问题是启动时序错配。`nvim/lua/lsp/mason-tool-installer.lua:8` 将插件延迟到 `VeryLazy` 才加载，但锁定版本的插件只在 `VimEnter` 回调中调用 `run_on_start()`。`VeryLazy` 在 `VimEnter` 自动命令处理后触发，因此插件加载时启动钩子已错过
+    event = "VimEnter",
     config = function()
         require("mason-tool-installer").setup({
             -- a list of all tools you want to ensure are installed upon
