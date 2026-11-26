@@ -1287,14 +1287,21 @@ return -- lazy.nvim
                             JIRA_API_TOKEN = os.getenv("JIRA_API_TOKEN"),
                         },
                     },
+                    -- 使用本地脚本读取已授权的 Confluence / Jira / Gerrit 页面
+                    ["auth-fetch"] = {
+                        cmd = {
+                            "node",
+                            vim.fs.joinpath(vim.fn.stdpath("config"), "mcp", "auth_fetch_server.js"),
+                        },
+                    },
                 },
                 opts = {
                     acp_enabled = true,
                     -- 远程 MCP（mcp-remote / uvx）握手与响应偏慢，默认 30s 容易静默超时
                     timeout = 60000, -- MCP 服务器响应超时（毫秒）
                     -- 默认启用的 MCP 服务器
-                    default_servers = platform.is_office and { "sequential-thinking", "filesystem" }
-                        or { "sequential-thinking", "filesystem" },
+                    default_servers = platform.is_office and { "sequential-thinking", "filesystem", "auth-fetch" }
+                        or { "sequential-thinking", "filesystem", "auth-fetch" },
                 },
             },
         })
