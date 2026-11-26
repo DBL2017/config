@@ -60,6 +60,7 @@ Apply only relevant rows, verify callers/contracts, and deduplicate root causes.
 | Signature and return consistency | Declaration, definition, return statements, direct/indirect calls, callback registration, parameter order and ownership |
 | Signed error results | API return type and error sentinel through storage/casts to the branch; unsigned storage can make `< 0` unreachable |
 | Bounds and arithmetic | Actual available/received bytes, destination capacity, terminators, indexes, inclusive/exclusive endpoints, overflow before length arithmetic |
+| Window/set membership changes | For changed windowed or aggregate-set logic, compare parent and target with the same logical inputs; track each sample's count and member set, not just members present in the latest sample. Consider relevant cases: count changes, tail additions/removals, transient add-then-remove within the window, reordering, and stale values retained in buffer slots. Apply only cases relevant to the changed logic; do not require a full matrix for unrelated changes. |
 | Boolean/status direction | Success/failure convention from implementation and callers; `false` or `0` is not universally failure |
 | Current versus stale values | Producer and consumer of result/length/status across retries and branches; distinguish intentionally retained last-good state |
 | Correct object and field | Which object was loaded/validated versus updated/serialized; similarly named variables and configuration fields |

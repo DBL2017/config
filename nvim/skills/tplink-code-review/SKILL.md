@@ -54,6 +54,18 @@ retrieval failure. Read surrounding revision context from the same snapshot.
 For change reviews, report only introduced defects or old defects whose
 reachability/behavior the change materially alters. File/module reviews cover
 the requested current implementation without implying change attribution.
+Do not infer attribution from a changed location alone, or infer pre-existence
+from superficially similar parent code. For each behavioral suspicion in
+changed logic, trace the same minimal reachable logical input and equivalent
+starting state through the first parent and target revision. Compare their
+observable outcomes, and record each result plus the caller-visible impact as
+attribution evidence. Report it as a change finding only when the target newly
+fails or materially changes reachability, behavior, or impact. If both
+revisions fail identically for the same reachable witness and the change does
+not materially affect it, exclude it from the change findings. If the
+comparison cannot be established, keep attribution unconfirmed and state the
+missing evidence rather than silently dismissing it as pre-existing or
+presenting it as a confirmed finding.
 Follow neighboring callers only to establish a concrete target contract.
 Keep target files separate from supporting files. Reading a header, caller,
 configuration or test does not add it to full-source coverage or authorize an
@@ -218,6 +230,12 @@ Before reporting each suspicion:
 
 - Establish the trigger and invalid behavior from source and caller contracts.
   Inspect nearby validation, cleanup and synchronization before alleging absence.
+- For changed algorithms, loop bounds, filters, or state transitions, make the
+  parent/target comparison concrete: identify the minimal trigger, relevant
+  starting state, result in each revision, and caller-visible impact. A manual
+  trace is acceptable when execution is unavailable, but label assumptions and
+  do not claim unrun tests. Similar-looking old code alone does not establish
+  unchanged behavior.
 - Verify selected-source attribution and actual build flags for diagnostics.
   Parser success does not prove semantic correctness; missing host dependencies
   do not prove a supported-build regression.
