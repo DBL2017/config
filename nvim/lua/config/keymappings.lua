@@ -1296,3 +1296,50 @@ vim.keymap.set("n", "<LocalLeader>mr", "<cmd>RenderMarkdown buf_toggle<CR>", {
     silent = true,
     desc = "切换当前 Markdown 缓冲区渲染",
 })
+
+-- NOTE: nvim-tmux-navigation
+local ok, nvim_tmux_nav = pcall(require, "nvim-tmux-navigation")
+if not ok then
+    vim.notify(
+        "nvim-tmux-navigation 未安装或加载失败，相关快捷键未注册: " .. tostring(nvim_tmux_nav),
+        vim.log.levels.WARN
+    )
+else
+    -- Neovim 窗口与 tmux pane 间导航
+    vim.keymap.set(
+        "n",
+        "<C-h>",
+        nvim_tmux_nav.NvimTmuxNavigateLeft,
+        { noremap = true, silent = true, desc = "切换到左侧窗口（Neovim/Tmux）" }
+    )
+    vim.keymap.set(
+        "n",
+        "<C-j>",
+        nvim_tmux_nav.NvimTmuxNavigateDown,
+        { noremap = true, silent = true, desc = "切换到下方窗口（Neovim/Tmux）" }
+    )
+    vim.keymap.set(
+        "n",
+        "<C-k>",
+        nvim_tmux_nav.NvimTmuxNavigateUp,
+        { noremap = true, silent = true, desc = "切换到上方窗口（Neovim/Tmux）" }
+    )
+    vim.keymap.set(
+        "n",
+        "<C-l>",
+        nvim_tmux_nav.NvimTmuxNavigateRight,
+        { noremap = true, silent = true, desc = "切换到右侧窗口（Neovim/Tmux）" }
+    )
+    vim.keymap.set(
+        "n",
+        "<C-\\>",
+        nvim_tmux_nav.NvimTmuxNavigateLastActive,
+        { noremap = true, silent = true, desc = "切换到上一个活动窗口（Neovim/Tmux）" }
+    )
+    vim.keymap.set(
+        "n",
+        "<C-Space>",
+        nvim_tmux_nav.NvimTmuxNavigateNext,
+        { noremap = true, silent = true, desc = "切换到下一个窗口（Neovim/Tmux）" }
+    )
+end
