@@ -426,7 +426,7 @@ return -- lazy.nvim
                     -- 当前效果：办公环境用 copilot_acp，非办公环境用 siliconflow_deepseek_online
                     -- 可选取值：任意已定义适配器名称（见下方 adapters 部分）
                     -- 注：以下为备选适配器配置示例，默认已注释
-                    adapter = platform.is_office and "copilot_acp" or "siliconflow_deepseek_online",
+                    adapter = platform.is_office and "copilot_acp" or "copilot_acp",
                     -- adapter = {
                     --     -- 适配器名称
                     --     -- 当前效果：使用 "anthropic" 适配器
