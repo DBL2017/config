@@ -1,6 +1,6 @@
 return {
     "igorlfs/nvim-dap-view",
-    ependencies = { "mfussenegger/nvim-dap" },
+    dependencies = { "mfussenegger/nvim-dap" },
     enabled = true,
     -- -@module 'dap-view'
     -- -@type dapview.Config
