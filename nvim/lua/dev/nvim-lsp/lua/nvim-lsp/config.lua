@@ -3,6 +3,7 @@ local M = {}
 -- 默认配置
 M.options = {
     auto_attach = false, -- 是否自动附加 LSP
+    copilot = false, -- 是否在本会话中附加 Copilot LSP
     log_level = "warn", -- 默认日志等级
     disabled_servers = {
         "clangd",
@@ -21,13 +22,19 @@ M.options = {
 }
 
 function M.setup(opts)
-    -- Ensure opts is a table and merge using deep extend
-    opts = opts or {}
+    -- Validate the caller's options before merging them into the defaults.
+    if opts == nil then
+        opts = {}
+    end
     if type(opts) ~= "table" then
         vim.notify("nvim-lsp: setup expects a table, got " .. type(opts), vim.log.levels.WARN)
-        return
+        return false
     end
-    M.options = vim.tbl_extend("force", M.options, opts or {})
+    if opts.copilot ~= nil and type(opts.copilot) ~= "boolean" then
+        vim.notify("nvim-lsp: copilot option must be a boolean", vim.log.levels.WARN)
+        return false
+    end
+    M.options = vim.tbl_extend("force", M.options, opts)
 
     -- 设置日志等级
     vim.lsp.log.set_level(M.options.log_level)
@@ -93,6 +100,7 @@ function M.setup(opts)
 
     -- 默认禁用所有 LSP
     vim.lsp.enable(M.options.disabled_servers, false)
+    return true
 end
 
 return M

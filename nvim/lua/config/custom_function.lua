@@ -360,49 +360,65 @@ local function incoming_call_chain(max_depth)
 
     local bufnr = vim.api.nvim_get_current_buf()
     local position = vim.lsp.util.make_position_params(0, "utf-16")
-    local seen = {}
 
     local function item_id(item)
         return ("%s:%d:%d"):format(item.uri, item.range.start.line, item.range.start.character)
     end
 
-    local function walk(client, item, depth, prefix, lines, done)
+    local function walk(client, item, depth, prefix, ancestors, done)
         local id = item_id(item)
+        local lines = {}
 
-        if seen[id] then
+        if ancestors[id] then
             table.insert(lines, prefix .. item.name .. " (cycle)")
-            return done()
+            return done(lines)
         end
 
         if depth >= max_depth then
             table.insert(lines, prefix .. item.name .. " (max depth)")
-            return done()
+            return done(lines)
         end
 
-        seen[id] = true
         table.insert(lines, prefix .. item.name)
+        local next_ancestors = vim.tbl_extend("force", {}, ancestors, { [id] = true })
+        local finished = false
+        local function finish()
+            if finished then
+                return
+            end
+            finished = true
+            done(lines)
+        end
 
-        client.request("callHierarchy/incomingCalls", { item = item }, function(err, result)
-            if err then
-                return done()
+        local sent = client:request("callHierarchy/incomingCalls", { item = item }, function(err, result)
+            if err or type(result) ~= "table" then
+                return finish()
             end
 
-            local calls = result or {}
+            local calls = result
             local pending = #calls
 
             if pending == 0 then
-                return done()
+                return finish()
             end
 
-            for _, call in ipairs(calls) do
-                walk(client, call.from, depth + 1, prefix .. "  <- ", lines, function()
+            local branches = {}
+            for index, call in ipairs(calls) do
+                walk(client, call.from, depth + 1, prefix .. "  <- ", next_ancestors, function(branch)
+                    branches[index] = branch
                     pending = pending - 1
                     if pending == 0 then
-                        done()
+                        for _, child_lines in ipairs(branches) do
+                            vim.list_extend(lines, child_lines)
+                        end
+                        finish()
                     end
                 end)
             end
         end, bufnr)
+        if not sent then
+            finish()
+        end
     end
 
     vim.lsp.buf_request(bufnr, "textDocument/prepareCallHierarchy", position, function(err, result, ctx)
@@ -416,15 +432,14 @@ local function incoming_call_chain(max_depth)
             return
         end
 
-        local lines = {}
-        walk(client, result[1], 0, "", lines, function()
+        walk(client, result[1], 0, "", {}, function(result_lines)
             vim.schedule(function()
                 vim.cmd("new")
                 vim.bo.buftype = "nofile"
                 vim.bo.bufhidden = "wipe"
                 vim.bo.swapfile = false
                 vim.bo.filetype = "text"
-                vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
+                vim.api.nvim_buf_set_lines(0, 0, -1, false, result_lines)
             end)
         end)
     end)

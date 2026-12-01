@@ -2,7 +2,7 @@
 
 ## 前置依赖
 
-1. neovim版本：v0.12.6，<https://github.com/neovim/neovim.git>，`make CMAKE_EXTRA_FLAGS="-DCMAKE_INSTALL_PREFIX=$HOME/usr";make install`
+1. neovim版本：v0.12.6，<https://github.com/neovim/neovim.git>，`make CMAKE_BUILD_TYPE=Release CMAKE_EXTRA_FLAGS="-DCMAKE_INSTALL_PREFIX=$HOME/usr";make install`
 2. 在/etc/bash.bashrc设置`export PATH=/home/blduan/usr/bin:$PATH`，然后`source /etc/bash.bashrc`
 3. nodejs和npm，安装方式见notes
 4. python3.12.X版本，安装方式见notes

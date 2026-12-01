@@ -4,7 +4,13 @@ local lsp = require("nvim-lsp.lsp")
 local M = {}
 
 function M.setup(opts)
-    config.setup(opts)
+    if not config.setup(opts) then
+        return
+    end
+    -- 把配置模块合并后的同一份 options 交给 LSP 模块，使初始值和会话命令共享 copilot 开关。
+    if not lsp.setup(config.options) then
+        return
+    end
     -- 注册命令
     vim.api.nvim_create_user_command("LspAttachBuffer", function()
         lsp.attach_buffer()
@@ -17,6 +23,16 @@ function M.setup(opts)
     vim.api.nvim_create_user_command("LspAttachAll", function()
         lsp.attach_all()
     end, {})
+
+    -- Enable 会附着现有及后续 buffer；Disable 只停止 Copilot LSP client。
+    -- 两个命令都不执行账号认证，认证仍由 :Copilot auth 处理。
+    vim.api.nvim_create_user_command("LspCopilotEnable", function()
+        lsp.enable_copilot()
+    end, { desc = "Enable Copilot for this Neovim session" })
+
+    vim.api.nvim_create_user_command("LspCopilotDisable", function()
+        lsp.disable_copilot()
+    end, { desc = "Disable Copilot for this Neovim session" })
 
     vim.api.nvim_create_user_command("LspDetachAll", function()
         lsp.detach_all()
@@ -32,6 +48,10 @@ function M.setup(opts)
                 lsp.attach_buffer(args.buf)
             end,
         })
+    end
+
+    if config.options.copilot then
+        lsp.enable_copilot()
     end
 end
 

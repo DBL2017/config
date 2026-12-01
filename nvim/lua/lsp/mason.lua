@@ -50,7 +50,7 @@ return {
 
             -- Controls to which degree logs are written to the log file. It's useful to set this to vim.log.levels.DEBUG when
             -- debugging issues with package installations.
-            log_level = vim.log.levels.DEBUG,
+            log_level = vim.log.levels.OFF,
 
             -- 并发安装数目
             max_concurrent_installers = 4,
