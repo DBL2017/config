@@ -1118,6 +1118,19 @@ vim.keymap.set(
     { noremap = true, silent = true, desc = "分离其他缓冲区" }
 )
 
+vim.keymap.set(
+    "n",
+    "<LocalLeader>cea",
+    "<cmd>LspCopilotEnable<CR>",
+    { noremap = true, silent = true, desc = "附加所有缓冲区到copilot" }
+)
+vim.keymap.set(
+    "n",
+    "<LocalLeader>cda",
+    "<cmd>LspCopilotDisable<CR>",
+    { noremap = true, silent = true, desc = "分离所有缓冲区到copilot" }
+)
+
 -- NOTE: TreeSitter
 -- nvim-treesitter-textobject
 -- -- 快捷键映射
