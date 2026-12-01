@@ -25,6 +25,16 @@ function M.setup(options)
                 M.attach_buffer(args.buf)
             end,
         })
+
+        -- Lazy loading can happen after startup buffers have already emitted BufRead.
+        for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+            if
+                lsp_server.is_attachable_buffer(bufnr, true)
+                and lsp_server.get_lsp_for_filetype(vim.bo[bufnr].filetype)
+            then
+                M.attach_buffer(bufnr)
+            end
+        end
     end
 
     return true
