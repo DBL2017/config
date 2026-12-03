@@ -311,9 +311,6 @@ vim.keymap.set(
 -- NOTE: diagnostics
 -- 2. 优化 float 窗口打开行为（通过自定义函数封装）
 local function open_optimized_diagnostic_float()
-    vim.diagnostic.config({
-        virtual_lines = false,
-    })
     vim.diagnostic.open_float({
         -- 可选：限制窗口最大宽度/高度
         max_width = math.floor(vim.o.columns * 0.5), -- 最大宽度为屏幕50%
