@@ -116,6 +116,18 @@ vim.keymap.set("n", "<LocalLeader>tO", "O<C-R>=strftime('%Y-%m-%d %H:%M:%S')<CR>
     silent = true,
     desc = "在上一行插入本地化时间",
 })
+vim.keymap.set({ "n", "x" }, "<LocalLeader>tc", function()
+    local mode = vim.api.nvim_get_mode().mode
+    if mode == "v" or mode == "V" or mode == "\22" then
+        custom_function.convert_visual_timestamp()
+    else
+        custom_function.convert_timestamp_at_cursor()
+    end
+end, {
+    noremap = true,
+    silent = true,
+    desc = "转换时间戳",
+})
 
 -- NOTE: 函数注释
 -- 在当前函数上方插入注释
@@ -185,7 +197,7 @@ vim.keymap.set(
 
 vim.keymap.set(
     { "n" },
-    "<LocalLeader>tc",
+    "<LocalLeader>tx",
     "<cmd>tabclose<CR>",
     { noremap = true, silent = true, desc = "关闭当前标签页" }
 )

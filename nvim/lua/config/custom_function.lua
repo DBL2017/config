@@ -149,6 +149,139 @@ local function git_diff_with_commit_sha()
     vim.notify("No Git commit found for this line.", vim.log.levels.WARN)
 end
 
+-- 可视选区可能带有首尾空白，去除后再校验完整时间戳。
+local function trim_timestamp_text(text)
+    return (text:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+-- 只接受秒级或毫秒级 Unix 时间戳，并按本地时区显示。
+local function show_timestamp_conversion(timestamp)
+    if type(timestamp) ~= "string" or not timestamp:match("^%d+$") or (#timestamp ~= 10 and #timestamp ~= 13) then
+        vim.notify("仅支持 10 位秒级或 13 位毫秒级 Unix 时间戳", vim.log.levels.WARN)
+        return
+    end
+
+    local value = tonumber(timestamp)
+    if not value then
+        vim.notify("无法解析时间戳", vim.log.levels.WARN)
+        return
+    end
+
+    local milliseconds
+    if #timestamp == 13 then
+        -- os.date 接收秒数；拆分并保留毫秒余数。
+        milliseconds = value % 1000
+        value = math.floor(value / 1000)
+    end
+
+    -- 不同平台支持的时间范围可能不同，避免 os.date 超范围时中断。
+    local ok, local_time = pcall(os.date, "%Y-%m-%d %H:%M:%S", value)
+    if not ok or type(local_time) ~= "string" then
+        vim.notify("时间戳超出本地时间可转换范围", vim.log.levels.WARN)
+        return
+    end
+
+    if milliseconds then
+        local_time = string.format("%s.%03d", local_time, milliseconds)
+    end
+
+    vim.notify(string.format("时间戳转换: %s -> %s", timestamp, local_time), vim.log.levels.INFO)
+end
+
+-- 避免把标识符、小数或带符号数值中的数字片段误判为时间戳。
+local function is_timestamp_adjacent_character(char)
+    return char ~= "" and (char:match("[%w_.]") ~= nil or char == "+" or char == "-")
+end
+
+-- 普通模式只提取光标所在的连续数字串，位数由转换函数统一校验。
+local function get_timestamp_under_cursor()
+    local cursor = vim.api.nvim_win_get_cursor(0)
+    local line = vim.api.nvim_buf_get_lines(0, cursor[1] - 1, cursor[1], true)[1]
+    if not line then
+        return nil, "无法读取光标所在行"
+    end
+
+    local cursor_col = cursor[2] + 1
+    local search_from = 1
+    while search_from <= #line do
+        local start_col, end_col = line:find("%d+", search_from)
+        if not start_col then
+            break
+        end
+
+        if cursor_col >= start_col and cursor_col <= end_col then
+            local timestamp = line:sub(start_col, end_col)
+            local previous = start_col > 1 and line:sub(start_col - 1, start_col - 1) or ""
+            local following = end_col < #line and line:sub(end_col + 1, end_col + 1) or ""
+            if is_timestamp_adjacent_character(previous) or is_timestamp_adjacent_character(following) then
+                return nil, "光标所在数字不是独立的时间戳"
+            end
+            return timestamp
+        end
+
+        search_from = end_col + 1
+    end
+
+    return nil, "光标未位于时间戳数字上"
+end
+
+local function convert_timestamp_at_cursor()
+    local timestamp, err = get_timestamp_under_cursor()
+    if not timestamp then
+        vim.notify(err, vim.log.levels.WARN)
+        return
+    end
+
+    show_timestamp_conversion(timestamp)
+end
+
+-- 只接受单行字符/行选区；块选区和跨行选区不对应单个时间戳。
+local function get_visual_timestamp()
+    local mode = vim.api.nvim_get_mode().mode
+    if mode == "\22" then
+        return nil, "暂不支持块选区，请选择单行时间戳"
+    end
+    if mode ~= "v" and mode ~= "V" then
+        return nil, "请先选中一个时间戳"
+    end
+
+    local anchor = vim.fn.getpos("v")
+    local cursor = vim.fn.getpos(".")
+    if anchor[2] < 1 or cursor[2] < 1 then
+        return nil, "无法获取可视选区"
+    end
+    if anchor[2] ~= cursor[2] then
+        return nil, "暂不支持跨行选区，请只选中一个时间戳"
+    end
+
+    local line = vim.api.nvim_buf_get_lines(0, anchor[2] - 1, anchor[2], true)[1]
+    if not line then
+        return nil, "无法读取可视选区"
+    end
+    if mode == "V" then
+        return trim_timestamp_text(line)
+    end
+
+    -- getpos() 的列号从 1 开始，且 Visual 选区的结束列包含在内。
+    local first_col = math.min(anchor[3], cursor[3])
+    local last_col = math.max(anchor[3], cursor[3])
+    if first_col < 1 or last_col > #line then
+        return nil, "无法读取可视选区"
+    end
+
+    return trim_timestamp_text(line:sub(first_col, last_col))
+end
+
+local function convert_visual_timestamp()
+    local timestamp, err = get_visual_timestamp()
+    if not timestamp then
+        vim.notify(err, vim.log.levels.WARN)
+        return
+    end
+
+    show_timestamp_conversion(timestamp)
+end
+
 -- 获取当前字符/行可视选区对应的整行范围，返回 Conform 使用的 (1, 0) 索引 range。
 -- encoding 指 range 列坐标使用的字符编码；未指定时按 utf-16 计算。
 local function get_visual_selection_line_range(encoding)
@@ -459,6 +592,9 @@ local M = {
     show_line_commit = show_line_commit,
     -- 对比当前行所在的commit与当前文件的差异
     git_diff_with_commit_sha = git_diff_with_commit_sha,
+    -- 转换光标下或选中的 Unix 时间戳
+    convert_timestamp_at_cursor = convert_timestamp_at_cursor,
+    convert_visual_timestamp = convert_visual_timestamp,
     -- 将选中的字符串当做文件路径打开
     open_selected_file = open_selected_file,
     -- 诊断跳转
