@@ -384,6 +384,10 @@ return -- lazy.nvim
                     -- 当前效果：false → 打开时处于普通模式
                     -- 可选取值：true（插入模式）、false（普通模式）
                     start_in_insert_mode = false,
+                    -- input = {
+                    --     layout = "split",
+                    --     height = 5,
+                    -- },
                 },
                 cli = {
                     window = {

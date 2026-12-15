@@ -1020,6 +1020,11 @@ if platform.is_linux or platform.is_mac then
 end
 -- NOTE: Outline
 vim.keymap.set("n", "<F12>", function()
+    local ok, outline = pcall(require, "outline")
+    if not ok then
+        vim.notify("outline not installed or enabled", vim.log.levels.WARN)
+        return
+    end
     if vim.bo.filetype == "NvimTree" then
         vim.notify("当前 buffer 不支持 Outline", vim.log.levels.WARN)
         return

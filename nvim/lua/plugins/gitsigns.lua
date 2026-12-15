@@ -35,7 +35,7 @@ return {
             -- 布尔值；true/false 控制符号列标记，当前 true 表示显示（可用 :Gitsigns toggle_signs 切换）。
             signcolumn = true,
             -- 布尔值；当前 true 表示高亮变更行的行号（可用 :Gitsigns toggle_numhl 切换）。
-            numhl = true,
+            numhl = false,
             -- 布尔值；当前 false 表示不高亮整行背景（可用 :Gitsigns toggle_linehl 切换）。
             linehl = false,
             -- 布尔值；当前 true 表示光标所在行的符号列高亮。
