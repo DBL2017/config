@@ -258,7 +258,7 @@ autocmd({ "CursorHold", "BufEnter", "FocusGained" }, {
 })
 
 -- 诊断
-vim.api.nvim_create_autocmd({ "BufWritePost", "TextChanged", "InsertLeave", "BufEnter" }, {
+vim.api.nvim_create_autocmd({ "TextChanged", "BufEnter" }, {
     group = group,
     callback = function(event)
         local bufnr = event.buf

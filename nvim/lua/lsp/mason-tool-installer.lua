@@ -16,6 +16,7 @@ return {
                 "black",
                 "checkmake",
                 "cmakelang",
+                "cmakelint",
                 "codespell",
                 "jq",
                 "jsonlint",
