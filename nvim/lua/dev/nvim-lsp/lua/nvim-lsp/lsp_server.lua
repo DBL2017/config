@@ -307,9 +307,9 @@ function M.attach_server(bufnr, server_name, silent)
 
     -- 共享的 on_attach 保留现有行为：启用支持的 inlay hint，并设置 buffer 级跳转键位。
     client_config.on_attach = function(client, attached_bufnr)
-        if client:supports_method("textDocument/inlayHint") then
-            vim.lsp.inlay_hint.enable(true, { bufnr = attached_bufnr })
-        end
+        -- if client:supports_method("textDocument/inlayHint") then
+        --     vim.lsp.inlay_hint.enable(true, { bufnr = attached_bufnr })
+        -- end
 
         local bufopts = { noremap = true, silent = true, buffer = attached_bufnr }
         vim.keymap.set("n", "gD", vim.lsp.buf.declaration, bufopts)
