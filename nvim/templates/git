@@ -1,0 +1,19 @@
+[feat|refactor|bugfix|model|revert]
+
+[模块] 中文标题
+
+[问题描述]
+# 请具体描述问题现象，每行最多不超过70字符
+[问题原因] 
+# 请说明问题根源
+[解决方案] 
+# 请描述修复方案
+[需求]
+# 用于添加功能的提交
+# 见联络单 TLXXXX
+[机型适配]
+# 用于添加功能的提交
+# iplatform.config中需开启Config_package_amazon_ffs的宏，profile中需添加<aaaa><aaaa>
+[自测内容] 
+# 请列出测试要点
+

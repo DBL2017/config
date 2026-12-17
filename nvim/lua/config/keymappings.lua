@@ -103,6 +103,28 @@ vim.keymap.set("n", "<LocalLeader>gd", custom_function.git_diff_with_commit_sha,
     desc = "对比当前行与git commit的差异",
 })
 
+-- 在当前行之后插入 Git 提交模板
+vim.keymap.set("n", "<LocalLeader>gt", function()
+    if vim.bo.filetype ~= "gitcommit" then
+        vim.notify("Git 模板快捷键仅适用于 gitcommit 文件类型", vim.log.levels.WARN)
+        return
+    end
+
+    local template_path = vim.fs.joinpath(vim.fn.stdpath("config"), "templates", "git")
+    if vim.fn.filereadable(template_path) ~= 1 then
+        vim.notify("Git 提交模板不存在或不可读: " .. template_path, vim.log.levels.ERROR)
+        return
+    end
+
+    local template_lines = vim.fn.readfile(template_path)
+    local row = vim.api.nvim_win_get_cursor(0)[1]
+    vim.api.nvim_buf_set_lines(0, row, row, false, template_lines)
+end, {
+    noremap = true,
+    silent = true,
+    desc = "在下一行插入 Git 提交模板",
+})
+
 -- NOTE: 时间
 -- 普通模式下在当前位置插入时间
 vim.keymap.set("n", "<LocalLeader>ta", "a<C-R>=strftime('%Y-%m-%d %H:%M:%S')<CR><ESC>", {
