@@ -93,22 +93,34 @@ return {
                 col = 1,
             },
 
-            -- :Gitsigns diffthis 默认使用行内布局；显式分屏时保留默认方向。
+            -- :Gitsigns diffthis 的默认布局；统一模式在当前窗口显示，非统一模式使用 vimdiff 分屏。
             diffthis = {
-                unified = true,
-                split = "aboveleft",
+                -- true 行内显示删除行；false 打开 vimdiff 分屏。当前 false。
+                unified = false,
+                -- aboveleft 上/左、belowright 下/右（相对当前窗口）；topleft 顶/最左、botright 底/最右；当前 belowright。
+                -- 配合 diff_opts.vertical=true 时，belowright 表示在右侧打开。
+                split = "topleft",
             },
-            -- 各 diff 选项均为布尔值。
+            -- 配置 diff 算法、空白处理和默认分屏方向；linematch 需要 internal=true。
             diff_opts = {
-                -- 当前 true 使用 Neovim 内置 diff 引擎。
+                -- 可取 myers（默认算法）、minimal（更耗时以生成更小的 diff）、patience 或 histogram 算法。
+                algorithm = "minimal",
+                -- true 使用 Neovim 内置 xdiff；false 使用 Git 外部 diff。当前 true。
                 internal = true,
-                -- 当前 false 表示空行变化也计入 diff。
+                -- true 使用缩进启发式调整差异区块，false 关闭；当前 true。
+                indent_heuristic = true,
+                -- true 垂直分屏，false 水平分屏；作为 diffthis 的默认方向。当前 true。
+                vertical = true,
+                -- vim.diff 支持 false/true 或整数 N：false 关闭，true 匹配所有差异块，N 只匹配总行数不超过 N 的块。
+                -- 需要 internal=true；true 不限范围，较大的差异块可能增加计算时间。当前 true。
+                linematch = true,
+                -- true 忽略空行变化，false 将其计入 diff；当前 false。
                 ignore_blank_lines = false,
-                -- 当前 false 表示空白数量变化也计入 diff。
+                -- true 忽略空白数量变化（但不忽略前导空白变化），false 纳入比较；当前 false。
                 ignore_whitespace_change = false,
-                -- 当前 false 表示不忽略空白字符变化。
+                -- true 忽略所有空白字符变化，false 纳入比较；当前 false。
                 ignore_whitespace = false,
-                -- 当前 false 表示行尾空白变化也计入 diff。
+                -- true 忽略行尾空白变化，false 纳入比较；当前 false。
                 ignore_whitespace_change_at_eol = false,
             },
 
