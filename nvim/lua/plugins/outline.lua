@@ -1,6 +1,5 @@
 return {
     "DBL2017/outline.nvim",
-    event = "VeryLazy",
     enabled = true,
     cmd = { "Outline", "OutlineToggle" },
     dependencies = {
