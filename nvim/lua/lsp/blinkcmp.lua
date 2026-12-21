@@ -27,15 +27,6 @@ local function normalize_snippet_items(ctx, items)
     return items
 end
 
-local function fallback_for_text_filetype(key)
-    if not vim.tbl_contains({ "markdown", "text" }, vim.bo.filetype) then
-        return
-    end
-
-    local fallback = require("blink.cmp.keymap.fallback").wrap("i", key)
-    return fallback() or true
-end
-
 return {
     "saghen/blink.cmp",
     enabled = not vim.g.vscode, -- 在vscode-neovim禁用
@@ -86,23 +77,8 @@ return {
             -- fallback命令将运行下一个非闪烁键盘映射(回车键的默认换行等操作需要)
             ["<CR>"] = { "accept", "fallback" }, -- 更改成'select_and_accept'会选择第一项插入
             ["<C-q>"] = { "cancel" },
-            ["<S-Tab>"] = {
-                function()
-                    return fallback_for_text_filetype("<S-Tab>")
-                end,
-                "select_prev",
-                "snippet_backward",
-                "fallback",
-            },
-            -- ["<Tab>"] = { "select_next", "snippet_forward", "fallback" }, -- 同时存在补全列表和snippet时，补全列表选择优先级更高
-            ["<Tab>"] = {
-                function()
-                    return fallback_for_text_filetype("<Tab>")
-                end,
-                "select_next", -- 原本功能
-                "snippet_forward",
-                "fallback",
-            },
+            ["<S-Tab>"] = { "select_prev", "snippet_backward", "fallback" },
+            ["<Tab>"] = { "select_next", "snippet_forward", "fallback" },
 
             ["<C-b>"] = { "scroll_documentation_up", "fallback" },
             ["<C-f>"] = { "scroll_documentation_down", "fallback" },
