@@ -113,7 +113,7 @@ return {
                 vertical = true,
                 -- vim.diff 支持 false/true 或整数 N：false 关闭，true 匹配所有差异块，N 只匹配总行数不超过 N 的块。
                 -- 需要 internal=true；true 不限范围，较大的差异块可能增加计算时间。当前 true。
-                linematch = true,
+                linematch = 40,
                 -- true 忽略空行变化，false 将其计入 diff；当前 false。
                 ignore_blank_lines = false,
                 -- true 忽略空白数量变化（但不忽略前导空白变化），false 纳入比较；当前 false。
