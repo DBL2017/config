@@ -271,8 +271,9 @@ return {
                 "minuet",
             },
             per_filetype = {
-                ["lua"] = { inherit_defaults = true, "lazydev" },
-                ["*"] = { inherit_defaults = true },
+                ["*"] = { "buffer", "path", "dictionary", "copilot" },
+                ["lua"] = { "lsp", "copilot", "buffer", "lazydev" },
+                ["text"] = { "buffer", "path", "dictionary", "copilot" },
                 ["codecompanion"] = { "codecompanion", "buffer", "path" },
             },
             providers = {
