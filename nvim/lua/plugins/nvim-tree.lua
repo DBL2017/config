@@ -17,6 +17,21 @@ return {
         local function min_tree_width()
             return math.min(40, max_tree_width())
         end
+        -- 根据 showtabline 设置和标签页数量，计算顶部标签栏实际占用的行数
+        local function visible_tabline_height()
+            if vim.o.showtabline == 2 or (vim.o.showtabline == 1 and #vim.api.nvim_list_tabpages() > 1) then
+                return 1
+            end
+            return 0
+        end
+        -- 从屏幕总行数中扣除标签栏、状态栏、命令行和边框占用，得到浮窗可用高度
+        local function max_tree_height()
+            local tabline_height = visible_tabline_height()
+            local statusline_height = vim.o.laststatus > 0 and 1 or 0
+            local border_height = 2 -- 上下边框各占一行
+
+            return math.max(1, vim.o.lines - tabline_height - statusline_height - vim.o.cmdheight - border_height)
+        end
         require("nvim-tree").setup({
             -- 激活buf时重新加载文件树
             reload_on_bufenter = true,
@@ -73,14 +88,16 @@ return {
                     open_win_config = function()
                         local border_width = 2 -- 左右各一列边框
                         local width = math.min(40, math.max(1, vim.o.columns - border_width))
+                        local tabline_height = visible_tabline_height()
 
                         return {
                             relative = "editor",
                             anchor = "NE",
                             -- 浮动窗口的初始宽度，最小是40
                             width = min_tree_width(),
-                            height = 30,
-                            row = 0,
+                            -- 浮窗从标签栏下方开始，并限制在可用高度内
+                            height = max_tree_height(),
+                            row = tabline_height,
                             col = math.max(0, vim.o.columns - 1),
                             border = "rounded",
                             title = "File Tree",
