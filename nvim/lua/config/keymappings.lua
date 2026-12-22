@@ -1367,3 +1367,55 @@ else
         { noremap = true, silent = true, desc = "切换到下一个窗口（Neovim/Tmux）" }
     )
 end
+
+-- NOTE: diffview
+local ok, diffview = pcall(require, "diffview")
+if not ok then
+    vim.notify(
+        "diffview 未安装或加载失败，相关快捷键未注册: " .. tostring(diffview),
+        vim.log.levels.WARN
+    )
+else
+    vim.keymap.set("n", "<LocalLeader>dfh", function()
+        vim.ui.input({ prompt = "DiffviewFileHistory 参数（%表示当前文件）: " }, function(args)
+            if args == nil then
+                return -- Esc 取消
+            end
+
+            local command = "DiffviewFileHistory"
+            if args:match("%S") then
+                command = command .. " " .. args
+            end
+            vim.cmd(command)
+        end)
+    end, {
+        noremap = true,
+        silent = true,
+        desc = "查看 Diffview 文件历史",
+    })
+
+    vim.keymap.set("n", "<LocalLeader>dfo", function()
+        vim.ui.input({ prompt = "DiffviewOpen 参数（HEAD/<commit-sha>等）: " }, function(args)
+            if args == nil then
+                return -- Esc 取消
+            end
+
+            local command = "DiffviewOpen"
+            if args:match("%S") then
+                command = command .. " " .. args
+            end
+            vim.cmd(command)
+        end)
+    end, {
+        noremap = true,
+        silent = true,
+        desc = "打开 Diffview 比较视图",
+    })
+    vim.keymap.set("n", "<LocalLeader>dfc", function()
+        vim.cmd("DiffviewClose")
+    end, {
+        noremap = true,
+        silent = true,
+        desc = "关闭 Diffview 比较视图",
+    })
+end

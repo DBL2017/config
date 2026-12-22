@@ -1,4 +1,5 @@
 return {
     -- Packer
-    "sindrets/diffview.nvim"
+    "sindrets/diffview.nvim",
+    event = "VeryLazy",
 }
