@@ -16,7 +16,7 @@ return {
                     position = "right", -- "left" / "center" / "right"
                     title = "Table of Contents",
                 },
-                width = 20,
+                width = 15,
                 auto_width = {
                     enabled = true,
                     max_width = 40,
