@@ -523,40 +523,6 @@ vim.keymap.set(
 )
 
 -- NOTE: CodeCompanion
-vim.keymap.set({ "n", "v" }, "<LocalLeader>cl", function()
-    local ok, cc = pcall(require, "codecompanion")
-    if not ok then
-        vim.notify("CodeCompanion not installed or enabled", vim.log.levels.WARN)
-        return
-    end
-    cc.cli({ focus = true })
-end, {
-    desc = "打开 CodeCompanion CLI",
-    -- 这里必须注释，因为在codecompanion cli界面需要将快捷键继续扩展
-    -- noremap = true,
-    silent = true,
-})
--- 在当前 buffer 或选区中触发 CodeCompanion 的 CLI 提示，弹出输入框以手动输入自定义提示并与代理交互。
--- #{this} → 普通模式下是当前 buffer，视觉模式下是选区。
--- #{terminal} -> 终端输出
--- 可以用 #{buffer}、#{buffers}、#{diagnostics} 等引用
-vim.keymap.set({ "n", "v" }, "<LocalLeader>cp", function()
-    local ok, cc = pcall(require, "codecompanion")
-    if not ok then
-        vim.notify("CodeCompanion not installed or enabled", vim.log.levels.WARN)
-        return
-    end
-    cc.cli({
-        -- 是否打开输入缓冲区, true表示打开
-        -- 输入缓冲区 → 支持复杂提示和 slash 命令。
-        prompt = true,
-        -- 是否切入cli窗口，默认为true表示切入
-        focus = false,
-        -- 是否自动提交提示， 默认为false
-        -- prompt为true时，submit会失效，只有直接传入字符串才会生效
-        submit = true,
-    })
-end, { noremap = true, silent = true, desc = "向 CLI 代理发送提示" })
 vim.keymap.set(
     { "n", "v" },
     "<LocalLeader>aa",
@@ -564,11 +530,50 @@ vim.keymap.set(
     { noremap = true, silent = true, desc = "打开 CodeCompanion Actions" }
 )
 
-vim.keymap.set({ "n" }, "<LocalLeader>ch", "<cmd>CodeCompanionHistory<CR>", {
-    desc = "打开聊天历史列表",
-    noremap = true,
-    silent = true,
-})
+vim.keymap.set({ "n" }, "<LocalLeader>cc", function()
+    local ok, cc = pcall(require, "codecompanion")
+    if ok then
+        cc.close_last_chat()
+    else
+        vim.notify("CodeCompanion not installed or enabled", vim.log.levels.WARN)
+    end
+end, { noremap = true, silent = true, desc = "关闭最后一个chat" })
+
+local function move_codecompanion_chat(direction)
+    if direction ~= "next" and direction ~= "previous" then
+        vim.notify("Invalid CodeCompanion chat direction", vim.log.levels.ERROR)
+        return
+    end
+
+    local ok, cc = pcall(require, "codecompanion")
+    if not ok then
+        vim.notify("CodeCompanion not installed or enabled", vim.log.levels.WARN)
+        return
+    end
+
+    local chat = cc.buf_get_chat(0) or cc.last_chat()
+    if not chat then
+        vim.notify("没有可切换的 CodeCompanion chat", vim.log.levels.INFO)
+        return
+    end
+
+    local chat_keymaps = require("codecompanion.interactions.chat.keymaps")
+    local action = direction == "next" and chat_keymaps.next_chat or chat_keymaps.previous_chat
+    if not action or type(action.callback) ~= "function" then
+        vim.notify("CodeCompanion chat navigation is unavailable", vim.log.levels.ERROR)
+        return
+    end
+
+    action.callback(chat)
+end
+
+vim.keymap.set("n", "<LocalLeader>cn", function()
+    move_codecompanion_chat("next")
+end, { noremap = true, silent = true, desc = "下一个 CodeCompanion chat" })
+
+vim.keymap.set("n", "<LocalLeader>cp", function()
+    move_codecompanion_chat("previous")
+end, { noremap = true, silent = true, desc = "上一个 CodeCompanion chat" })
 
 -- 如果你在 CLI 窗口里，调用 toggle() → 会隐藏 CLI，再次调用会重新显示。
 -- 如果你在 chat 窗口里，调用 toggle() → 同样是隐藏/显示 chat。
@@ -582,52 +587,6 @@ vim.keymap.set({ "n", "v" }, "<LocalLeader>ct", function()
     cc.toggle()
 end, {
     desc = "切换当前 CodeCompanion 窗口",
-    noremap = true,
-    silent = true,
-})
-
--- 解释这段代码
--- 在chat解释代码
-vim.keymap.set({ "v" }, "<LocalLeader>ae", function()
-    local ok, cc = pcall(require, "codecompanion")
-    if ok then
-        if platform.is_office then
-            cc.prompt("tplink_explain_code_view")
-        else
-            cc.prompt("explain_code_view")
-        end
-    else
-        vim.notify("CodeCompanion not installed or enabled", vim.log.levels.WARN)
-    end
-end, { noremap = true, silent = true, desc = "通过Chat Prompt解释当前代码" })
-
-vim.keymap.set({ "n", "v" }, "<LocalLeader>ce", function()
-    local ok, cc = pcall(require, "codecompanion")
-    if not ok then
-        vim.notify("CodeCompanion not installed or enabled", vim.log.levels.WARN)
-        return
-    end
-    cc.cli("#{this} 请解释这段代码", { focus = false, submit = true })
-end, { noremap = true, silent = true, desc = "通过CLI解释当前代码" })
-
-vim.keymap.set({ "v" }, "<LocalLeader>at", function()
-    local ok, cc = pcall(require, "codecompanion")
-    if ok then
-        cc.prompt("tplink_translate")
-    else
-        vim.notify("CodeCompanion not installed or enabled", vim.log.levels.WARN)
-    end
-end, { noremap = true, silent = true, desc = "通过Chat Prompt翻译当前内容" })
-
-vim.keymap.set({ "n" }, "<LocalLeader>cr", function()
-    local ok, cc = pcall(require, "codecompanion")
-    if not ok then
-        vim.notify("CodeCompanion not installed or enabled", vim.log.levels.WARN)
-        return
-    end
-    cc.prompt("tplink_code_review_chat")
-end, {
-    desc = "使用CodeCompanion进行代码评审",
     noremap = true,
     silent = true,
 })
